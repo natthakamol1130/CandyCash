@@ -47,6 +47,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const existing = await prisma.category.findFirst({
+      where: {
+        name: { equals: name, mode: 'insensitive' },
+        type,
+      },
+    });
+
+    if (existing) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Category "${name}" (${type}) already exists`,
+          code: 'CATEGORY_ALREADY_EXISTS',
+        },
+        { status: 409 }
+      );
+    }
+
     const category = await prisma.category.create({
       data: {
         name,

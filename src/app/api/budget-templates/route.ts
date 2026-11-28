@@ -33,6 +33,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const existing = await prisma.budgetTemplate.findFirst({
+      where: {
+        name: { equals: name, mode: 'insensitive' },
+      },
+    });
+
+    if (existing) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Budget template "${name}" already exists`,
+          code: 'TEMPLATE_ALREADY_EXISTS',
+        },
+        { status: 409 }
+      );
+    }
+
     const template = await prisma.budgetTemplate.create({
       data: {
         name,

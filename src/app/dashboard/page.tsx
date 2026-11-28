@@ -23,8 +23,16 @@ import {
   Search,
   Sparkles,
   TrendingDown,
+  CheckCircle2,
 } from 'lucide-react';
 import { Language, translations } from '@/lib/i18n';
+import {
+  resolveActiveWalletId,
+  computeMovePreview,
+  computeCancelPreview,
+  parseTemplateBudget,
+  formatBilingualLabel,
+} from '@/lib/dashboard-helpers';
 import {
   CandyIcon,
   LollipopIcon,
@@ -183,6 +191,7 @@ export default function DashboardPage() {
   const [budgetSummary, setBudgetSummary] = useState<BudgetSummary | null>(null);
   const [templates, setTemplates] = useState<BudgetTemplateItem[]>([]);
   const [budgetInput, setBudgetInput] = useState('10000');
+  const [budgetSaved, setBudgetSaved] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
   const [filterWalletId, setFilterWalletId] = useState('');
@@ -193,6 +202,12 @@ export default function DashboardPage() {
   const [newTplName, setNewTplName] = useState('');
   const [newTplDesc, setNewTplDesc] = useState('');
   const [newTplBudget, setNewTplBudget] = useState('12000');
+
+  const handleTxTypeChange = (nextType: 'EXPENSE' | 'INCOME') => {
+    setTxType(nextType);
+    setTxCategoryId('');
+    setError('');
+  };
 
   const fetchSession = useCallback(async () => {
     try {
@@ -217,14 +232,12 @@ export default function DashboardPage() {
       if (data.success) {
         setWallets(data.data.wallets);
         setTotalBalance(data.data.totalBalance);
-        if (data.data.wallets.length > 0 && !txWalletId) {
-          setTxWalletId(data.data.wallets[0].id);
-        }
+        setTxWalletId((prev) => resolveActiveWalletId(data.data.wallets, prev));
       }
     } catch (err: any) {
       setError(err.message || 'Error fetching wallets');
     }
-  }, [txWalletId]);
+  }, []);
 
   const fetchTransactions = useCallback(async () => {
     try {
@@ -367,6 +380,7 @@ export default function DashboardPage() {
       }
 
       setShowCreateTx(false);
+      setTxCategoryId('');
       setTxAmount('');
       setTxNote('');
       await Promise.all([fetchWallets(), fetchTransactions(), fetchBudget()]);
@@ -383,7 +397,8 @@ export default function DashboardPage() {
     setError('');
 
     try {
-      const res = await fetch(`/api/wallets/${archiveTarget.id}/archive`, {
+      const archivedWalletId = archiveTarget.id;
+      const res = await fetch(`/api/wallets/${archivedWalletId}/archive`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirmed: true }),
@@ -395,6 +410,7 @@ export default function DashboardPage() {
       }
 
       setArchiveTarget(null);
+      setTxWalletId((prev) => (prev === archivedWalletId ? '' : prev));
       await fetchWallets();
     } catch (err: any) {
       setError(err.message);
@@ -405,6 +421,7 @@ export default function DashboardPage() {
 
   const openMoveModal = (tx: TransactionItem) => {
     const otherWallet = wallets.find((w) => w.id !== tx.walletId);
+    setError('');
     setMoveTargetWalletId(otherWallet?.id || '');
     setMoveTarget(tx);
   };
@@ -490,6 +507,7 @@ export default function DashboardPage() {
   const handleUpdateBudget = async (targetAmount: number) => {
     setSubmitting(true);
     setError('');
+    setBudgetSaved(false);
     try {
       const res = await fetch('/api/budget', {
         method: 'PATCH',
@@ -499,6 +517,8 @@ export default function DashboardPage() {
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to update budget');
       await fetchBudget();
+      setBudgetSaved(true);
+      setTimeout(() => setBudgetSaved(false), 3000);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -685,7 +705,7 @@ export default function DashboardPage() {
                     : 'bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400 border-pink-200/60 dark:border-pink-800'
                 }`}
               >
-                {user.role}
+                {user.role === 'ADMIN' ? t.adminRole : t.userRole}
               </span>
             )}
           </div>
@@ -707,27 +727,27 @@ export default function DashboardPage() {
 
       <main className="relative z-10 max-w-5xl mx-auto p-6 space-y-6">
         {error && (
-          <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-700 shadow-sm">
+          <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-4 py-3 text-xs text-rose-700 dark:text-rose-300 shadow-sm">
             {error}
           </div>
         )}
 
         {user?.role === 'ADMIN' ? (
           <div className="space-y-6">
-            <div className="rounded-3xl bg-white/95 p-6 border border-teal-100 shadow-sm flex items-center gap-4">
-              <div className="w-10 h-10 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0 border border-teal-200/60">
+            <div className="rounded-3xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-6 border border-teal-100 dark:border-slate-800 shadow-sm flex items-center gap-4 transition-colors">
+              <div className="w-10 h-10 rounded-2xl bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0 border border-teal-200/60 dark:border-teal-800">
                 <ShieldAlert className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-slate-800">{t.adminBannerTitle}</h2>
-                <p className="text-xs text-slate-500 mt-0.5">{t.adminBannerDesc}</p>
+                <h2 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.adminBannerTitle}</h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t.adminBannerDesc}</p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* System Categories Manager */}
-              <section className="rounded-3xl bg-white/95 p-6 border border-pink-100 shadow-sm space-y-4">
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <section className="rounded-3xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-6 border border-pink-100 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                   <LollipopIcon className="w-4 h-4" />
                   {t.manageSystemCategories} ({categories.length})
                 </h3>
@@ -738,36 +758,36 @@ export default function DashboardPage() {
                     value={newCatName}
                     onChange={(e) => setNewCatName(e.target.value)}
                     placeholder={t.categoryNamePlaceholder}
-                    className="flex-1 rounded-2xl border border-pink-200 bg-pink-50/20 px-3 py-2 text-xs focus:border-pink-400 focus:outline-none"
+                    className="flex-1 rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-3 py-2 text-xs focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none"
                   />
                   <select
                     value={newCatType}
                     onChange={(e) => setNewCatType(e.target.value as 'EXPENSE' | 'INCOME')}
-                    className="rounded-2xl border border-pink-200 bg-pink-50/20 px-2 py-2 text-xs text-slate-700 focus:border-pink-400 focus:outline-none"
+                    className="rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 px-2 py-2 text-xs text-slate-700 dark:text-slate-200 focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none"
                   >
-                    <option value="EXPENSE">EXPENSE</option>
-                    <option value="INCOME">INCOME</option>
+                    <option value="EXPENSE">{t.expenseBadge}</option>
+                    <option value="INCOME">{t.incomeBadge}</option>
                   </select>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-2xl bg-pink-400 px-4 py-2 text-xs font-semibold text-white hover:bg-pink-500 disabled:opacity-50 shadow-sm shadow-pink-200"
+                    className="rounded-2xl bg-pink-400 dark:bg-pink-500 px-4 py-2 text-xs font-semibold text-white hover:bg-pink-500 dark:hover:bg-pink-600 disabled:opacity-50 shadow-sm shadow-pink-200 dark:shadow-none"
                   >
                     {t.add}
                   </button>
                 </form>
-                <div className="divide-y divide-pink-50 max-h-64 overflow-y-auto">
+                <div className="divide-y divide-pink-50 dark:divide-slate-800 max-h-64 overflow-y-auto">
                   {categories.map((cat) => (
                     <div key={cat.id} className="py-2 flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-700">{formatCategoryName(cat.name)}</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-200">{formatCategoryName(cat.name)}</span>
                       <span
                         className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                           cat.type === 'INCOME'
-                            ? 'bg-teal-50 text-teal-700 border border-teal-200/60'
-                            : 'bg-rose-50 text-rose-700 border border-rose-200/60'
+                            ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800'
+                            : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800'
                         }`}
                       >
-                        {cat.type}
+                        {cat.type === 'INCOME' ? t.incomeBadge : t.expenseBadge}
                       </span>
                     </div>
                   ))}
@@ -775,8 +795,8 @@ export default function DashboardPage() {
               </section>
 
               {/* Starter Budget Templates Manager */}
-              <section className="rounded-3xl bg-white/95 p-6 border border-pink-100 shadow-sm space-y-4">
-                <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
+              <section className="rounded-3xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-6 border border-pink-100 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
+                <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                   <CandyIcon className="w-4 h-4" />
                   {t.manageBudgetTemplates} ({templates.length})
                 </h3>
@@ -787,7 +807,7 @@ export default function DashboardPage() {
                     value={newTplName}
                     onChange={(e) => setNewTplName(e.target.value)}
                     placeholder={t.templateNamePlaceholder}
-                    className="w-full rounded-2xl border border-pink-200 bg-pink-50/20 px-3 py-2 text-xs focus:border-pink-400 focus:outline-none"
+                    className="w-full rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-3 py-2 text-xs focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none"
                   />
                   <div className="flex gap-2">
                     <input
@@ -795,7 +815,7 @@ export default function DashboardPage() {
                       value={newTplDesc}
                       onChange={(e) => setNewTplDesc(e.target.value)}
                       placeholder={t.templateDescPlaceholder}
-                      className="flex-1 rounded-2xl border border-pink-200 bg-pink-50/20 px-3 py-2 text-xs focus:border-pink-400 focus:outline-none"
+                      className="flex-1 rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-3 py-2 text-xs focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none"
                     />
                     <input
                       type="number"
@@ -803,26 +823,36 @@ export default function DashboardPage() {
                       value={newTplBudget}
                       onChange={(e) => setNewTplBudget(e.target.value)}
                       placeholder={t.templateBudgetPlaceholder}
-                      className="w-28 rounded-2xl border border-pink-200 bg-pink-50/20 px-3 py-2 text-xs focus:border-pink-400 focus:outline-none"
+                      className="w-28 rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-3 py-2 text-xs focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={submitting}
-                      className="rounded-2xl bg-teal-400 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 disabled:opacity-50 shadow-sm shadow-teal-200"
+                      className="rounded-2xl bg-teal-400 dark:bg-teal-500 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 dark:hover:bg-teal-600 disabled:opacity-50 shadow-sm shadow-teal-200 dark:shadow-none"
                     >
                       {t.create}
                     </button>
                   </div>
                 </form>
-                <div className="divide-y divide-pink-50 max-h-64 overflow-y-auto">
-                  {templates.map((tpl) => (
-                    <div key={tpl.id} className="py-2.5 text-xs">
-                      <p className="font-semibold text-slate-800">{tpl.name}</p>
-                      {tpl.description && (
-                        <p className="text-[11px] text-slate-400 mt-0.5">{tpl.description}</p>
-                      )}
-                    </div>
-                  ))}
+                <div className="divide-y divide-pink-50 dark:divide-slate-800 max-h-64 overflow-y-auto">
+                  {templates.map((tpl) => {
+                    const recBudget = parseTemplateBudget(tpl.rulesJson);
+                    return (
+                      <div key={tpl.id} className="py-2.5 text-xs flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800 dark:text-slate-100">{formatTemplateName(tpl.name)}</p>
+                          {tpl.description && (
+                            <p className="text-[11px] text-slate-400 dark:text-slate-400 mt-0.5">{tpl.description}</p>
+                          )}
+                        </div>
+                        {recBudget !== null && (
+                          <span className="shrink-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800">
+                            {t.recommendedBudgetLabel} ฿{recBudget.toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             </div>
@@ -851,7 +881,12 @@ export default function DashboardPage() {
               </div>
               <div className="relative z-10 flex items-center gap-2.5">
                 <button
-                  onClick={() => setShowCreateTx(true)}
+                  onClick={() => {
+                    setError('');
+                    setTxCategoryId('');
+                    setTxWalletId((prev) => resolveActiveWalletId(wallets, prev));
+                    setShowCreateTx(true);
+                  }}
                   disabled={wallets.length === 0}
                   className="inline-flex items-center gap-2 rounded-2xl bg-white/25 dark:bg-white/10 backdrop-blur-md px-4 py-2.5 text-sm font-semibold text-white border border-white/40 dark:border-white/20 hover:bg-white/35 dark:hover:bg-white/20 transition shadow-sm disabled:opacity-50"
                 >
@@ -859,7 +894,10 @@ export default function DashboardPage() {
                   {t.recordTransaction}
                 </button>
                 <button
-                  onClick={() => setShowCreateWallet(true)}
+                  onClick={() => {
+                    setError('');
+                    setShowCreateWallet(true);
+                  }}
                   className="inline-flex items-center gap-2 rounded-2xl bg-white dark:bg-teal-500 px-4 py-2.5 text-sm font-semibold text-pink-500 dark:text-slate-950 shadow-md hover:bg-pink-50 dark:hover:bg-teal-400 transition"
                 >
                   <Plus className="w-4 h-4" />
@@ -908,6 +946,16 @@ export default function DashboardPage() {
                         {t.setBudgetButton}
                       </button>
                     </div>
+
+                    {budgetSaved && (
+                      <div
+                        role="status"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 px-3 py-1.5 text-xs font-medium text-teal-700 dark:text-teal-300"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t.budgetSavedSuccess}</span>
+                      </div>
+                    )}
 
                     {templates.length > 0 && (
                       <div className="w-full">
@@ -1006,14 +1054,17 @@ export default function DashboardPage() {
                             {renderWalletIcon(wallet.icon)}
                           </div>
                           <div>
-                            <h3 className="font-bold text-slate-800 dark:text-slate-100">{wallet.name}</h3>
+                            <h3 className="font-bold text-slate-800 dark:text-slate-100">{formatBilingualLabel(wallet.name, lang)}</h3>
                             <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-pink-50 dark:bg-slate-800 text-pink-700 dark:text-pink-300 border border-pink-200/60 dark:border-slate-700 mt-0.5">
                               {wallet.walletType}
                             </span>
                           </div>
                         </div>
                         <button
-                          onClick={() => setArchiveTarget(wallet)}
+                          onClick={() => {
+                            setError('');
+                            setArchiveTarget(wallet);
+                          }}
                           title={t.archiveModalTitle}
                           className="text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 p-2 rounded-xl hover:bg-amber-50 dark:hover:bg-amber-950/40 transition"
                         >
@@ -1094,7 +1145,7 @@ export default function DashboardPage() {
                       <option value="">{t.allFolders}</option>
                       {wallets.map((w) => (
                         <option key={w.id} value={w.id}>
-                          {w.name}
+                          {formatBilingualLabel(w.name, lang)}
                         </option>
                       ))}
                     </select>
@@ -1124,10 +1175,10 @@ export default function DashboardPage() {
                             </div>
                             <div>
                               <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                                {tx.note || formatCategoryName(tx.category?.name) || (tx.type === 'INCOME' ? (lang === 'th' ? 'รายรับ' : 'Income') : (lang === 'th' ? 'รายจ่าย' : 'Expense'))}
+                                {formatBilingualLabel(tx.note, lang) || formatCategoryName(tx.category?.name) || (tx.type === 'INCOME' ? t.incomeBadge : t.expenseBadge)}
                               </p>
                               <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">
-                                {tx.wallet?.name} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
+                                {formatBilingualLabel(tx.wallet?.name, lang)} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
                               </p>
                             </div>
                           </div>
@@ -1156,7 +1207,10 @@ export default function DashboardPage() {
                               )}
                               <button
                                 type="button"
-                                onClick={() => setCancelTarget(tx)}
+                                onClick={() => {
+                                  setError('');
+                                  setCancelTarget(tx);
+                                }}
                                 title={t.cancelModalTitle}
                                 className="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
                               >
@@ -1184,10 +1238,10 @@ export default function DashboardPage() {
                           </div>
                           <div>
                             <p className="text-sm font-semibold text-slate-600 dark:text-slate-400 line-through">
-                              {tx.note || formatCategoryName(tx.category?.name) || (tx.type === 'INCOME' ? (lang === 'th' ? 'รายรับ' : 'Income') : (lang === 'th' ? 'รายจ่าย' : 'Expense'))}
+                              {formatBilingualLabel(tx.note, lang) || formatCategoryName(tx.category?.name) || (tx.type === 'INCOME' ? t.incomeBadge : t.expenseBadge)}
                             </p>
                             <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">
-                              {tx.wallet?.name} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
+                              {formatBilingualLabel(tx.wallet?.name, lang)} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
                             </p>
                           </div>
                         </div>
@@ -1201,7 +1255,10 @@ export default function DashboardPage() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => setRestoreTarget(tx)}
+                            onClick={() => {
+                              setError('');
+                              setRestoreTarget(tx);
+                            }}
                             title={t.restoreModalTitle}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/50 transition border border-teal-200 dark:border-teal-800 shadow-sm"
                           >
@@ -1225,12 +1282,18 @@ export default function DashboardPage() {
           <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.createTxModalTitle}</h3>
 
+            {error && (
+              <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {error}
+              </div>
+            )}
+
             <form onSubmit={handleCreateTransaction} className="space-y-4">
               {/* Type Switcher */}
               <div className="grid grid-cols-2 gap-2 p-1 bg-pink-50/60 dark:bg-slate-800/80 rounded-2xl text-xs font-semibold border border-pink-100 dark:border-slate-700">
                 <button
                   type="button"
-                  onClick={() => setTxType('EXPENSE')}
+                  onClick={() => handleTxTypeChange('EXPENSE')}
                   className={`py-2 rounded-xl transition ${
                     txType === 'EXPENSE'
                       ? 'bg-pink-400 dark:bg-pink-500 text-white shadow-sm'
@@ -1241,7 +1304,7 @@ export default function DashboardPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setTxType('INCOME')}
+                  onClick={() => handleTxTypeChange('INCOME')}
                   className={`py-2 rounded-xl transition ${
                     txType === 'INCOME'
                       ? 'bg-teal-400 dark:bg-teal-500 text-white shadow-sm'
@@ -1262,7 +1325,7 @@ export default function DashboardPage() {
                 >
                   {wallets.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.name} (฿{w.balance.toFixed(2)})
+                      {formatBilingualLabel(w.name, lang)} (฿{w.balance.toFixed(2)})
                     </option>
                   ))}
                 </select>
@@ -1300,7 +1363,7 @@ export default function DashboardPage() {
                 />
               </div>
 
-              {/* Overdraft Warning Banner (BR-01) */}
+              {/* Overdraft Warning Banner (BR-02) */}
               {isOverdraft && (
                 <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 p-3 text-xs text-rose-700 dark:text-rose-300">
                   {t.overdraftWarning}
@@ -1321,7 +1384,10 @@ export default function DashboardPage() {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateTx(false)}
+                  onClick={() => {
+                    setError('');
+                    setShowCreateTx(false);
+                  }}
                   className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   {t.cancel}
@@ -1344,6 +1410,12 @@ export default function DashboardPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.createWalletModalTitle}</h3>
+
+            {error && (
+              <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {error}
+              </div>
+            )}
 
             <form onSubmit={handleCreateWallet} className="space-y-4">
               <div>
@@ -1424,7 +1496,10 @@ export default function DashboardPage() {
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateWallet(false)}
+                  onClick={() => {
+                    setError('');
+                    setShowCreateWallet(false);
+                  }}
                   className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   {t.cancel}
@@ -1443,125 +1518,165 @@ export default function DashboardPage() {
       )}
 
       {/* Double-Check Move Transaction Modal (F-04 / BR-04) */}
-      {moveTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
-            <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.moveModalTitle}</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {t.moveModalDesc}{' '}
-              <strong className="text-pink-600 dark:text-pink-400">
-                ฿{Number(moveTarget.amount).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
-              </strong>{' '}
-              {t.fromFolder} <strong>{moveTarget.wallet?.name}</strong> {t.toFolder}
-            </p>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">{t.targetFolderLabel}</label>
-              <select
-                value={moveTargetWalletId}
-                onChange={(e) => setMoveTargetWalletId(e.target.value)}
-                className="w-full rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-3 py-2 text-sm focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none"
-              >
-                {wallets
-                  .filter((w) => w.id !== moveTarget.walletId)
-                  .map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} (฿{w.balance.toFixed(2)})
-                    </option>
-                  ))}
-              </select>
-            </div>
-            {(() => {
-              const sourceW = wallets.find((w) => w.id === moveTarget.walletId);
-              const targetW = wallets.find((w) => w.id === moveTargetWalletId);
-              if (!sourceW || !targetW) return null;
-              const delta = moveTarget.type === 'EXPENSE' ? moveTarget.amount : -moveTarget.amount;
-              const sourceAfter = sourceW.balance + delta;
-              const targetAfter = targetW.balance - delta;
-              return (
-                <div className="rounded-2xl bg-pink-50 dark:bg-slate-800 border border-pink-100 dark:border-slate-700 p-3 text-xs text-pink-900 dark:text-slate-200 space-y-1">
-                  <p>
-                    <strong>{sourceW.name}:</strong> ฿{sourceW.balance.toFixed(2)} &rarr; ฿{sourceAfter.toFixed(2)}
-                  </p>
-                  <p>
-                    <strong>{targetW.name}:</strong> ฿{targetW.balance.toFixed(2)} &rarr; ฿{targetAfter.toFixed(2)}
-                  </p>
+      {moveTarget && (() => {
+        const sourceW = wallets.find((w) => w.id === moveTarget.walletId);
+        const targetW = wallets.find((w) => w.id === moveTargetWalletId);
+        const movePreview =
+          sourceW && targetW
+            ? computeMovePreview(sourceW.balance, targetW.balance, moveTarget.amount, moveTarget.type)
+            : null;
+        const isMoveOverdraft = movePreview?.isOverdraft ?? false;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
+              <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.moveModalTitle}</h3>
+              {error && (
+                <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  {error}
                 </div>
-              );
-            })()}
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setMoveTarget(null)}
-                className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                {t.cancel}
-              </button>
-              <button
-                type="button"
-                disabled={submitting || !moveTargetWalletId}
-                onClick={handleConfirmMove}
-                className="rounded-2xl bg-teal-400 dark:bg-teal-500 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 dark:hover:bg-teal-600 disabled:opacity-50 shadow-sm shadow-teal-200 dark:shadow-none"
-              >
-                {submitting ? t.movingButton : t.confirmMoveButton}
-              </button>
+              )}
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {t.moveModalDesc}{' '}
+                <strong className="text-pink-600 dark:text-pink-400">
+                  ฿{Number(moveTarget.amount).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
+                </strong>{' '}
+                {t.fromFolder} <strong>{formatBilingualLabel(moveTarget.wallet?.name, lang)}</strong> {t.toFolder}
+              </p>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">{t.targetFolderLabel}</label>
+                <select
+                  value={moveTargetWalletId}
+                  onChange={(e) => {
+                    setError('');
+                    setMoveTargetWalletId(e.target.value);
+                  }}
+                  className="w-full rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-3 py-2 text-sm focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none"
+                >
+                  {wallets
+                    .filter((w) => w.id !== moveTarget.walletId)
+                    .map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {formatBilingualLabel(w.name, lang)} (฿{w.balance.toFixed(2)})
+                      </option>
+                    ))}
+                </select>
+              </div>
+              {sourceW && targetW && movePreview && (
+                <div
+                  className={`rounded-2xl p-3 text-xs space-y-1 ${
+                    isMoveOverdraft
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-rose-800 dark:text-rose-300'
+                      : 'bg-pink-50 dark:bg-slate-800 border border-pink-100 dark:border-slate-700 text-pink-900 dark:text-slate-200'
+                  }`}
+                >
+                  <p>
+                    <strong>{formatBilingualLabel(sourceW.name, lang)}:</strong> ฿{sourceW.balance.toFixed(2)} &rarr; ฿{movePreview.sourceAfter.toFixed(2)}
+                  </p>
+                  <p>
+                    <strong>{formatBilingualLabel(targetW.name, lang)}:</strong> ฿{targetW.balance.toFixed(2)} &rarr; ฿{movePreview.targetAfter.toFixed(2)}
+                  </p>
+                  {isMoveOverdraft && (
+                    <p className="font-semibold text-rose-600 dark:text-rose-400 pt-1">{t.moveOverdraftWarning}</p>
+                  )}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setMoveTarget(null);
+                  }}
+                  className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting || !moveTargetWalletId || isMoveOverdraft}
+                  onClick={handleConfirmMove}
+                  className="rounded-2xl bg-teal-400 dark:bg-teal-500 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 dark:hover:bg-teal-600 disabled:opacity-50 shadow-sm shadow-teal-200 dark:shadow-none"
+                >
+                  {submitting ? t.movingButton : t.confirmMoveButton}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Double-Check Cancel Transaction Modal (F-04 / BR-05) */}
-      {cancelTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
-            <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.cancelModalTitle}</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {t.cancelModalDesc}{' '}
-              <strong className="text-rose-600 dark:text-rose-400">
-                ฿{Number(cancelTarget.amount).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
-              </strong>{' '}
-              {t.cancelModalSub}
-            </p>
-            {(() => {
-              const sourceW = wallets.find((w) => w.id === cancelTarget.walletId);
-              if (!sourceW) return null;
-              const after =
-                cancelTarget.type === 'EXPENSE'
-                  ? sourceW.balance + cancelTarget.amount
-                  : sourceW.balance - cancelTarget.amount;
-              return (
-                <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 p-3 text-xs text-rose-800 dark:text-rose-300">
-                  <strong>{sourceW.name}:</strong> ฿{sourceW.balance.toFixed(2)} &rarr; ฿{after.toFixed(2)}
+      {cancelTarget && (() => {
+        const sourceW = wallets.find((w) => w.id === cancelTarget.walletId);
+        const cancelPreview = sourceW
+          ? computeCancelPreview(sourceW.balance, cancelTarget.amount, cancelTarget.type)
+          : null;
+        const isCancelOverdraft = cancelPreview?.isOverdraft ?? false;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
+              <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.cancelModalTitle}</h3>
+              {error && (
+                <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  {error}
                 </div>
-              );
-            })()}
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setCancelTarget(null)}
-                className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                {t.doNotCancel}
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleConfirmCancel}
-                className="rounded-2xl bg-rose-500 dark:bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-600 dark:hover:bg-rose-700 disabled:opacity-50 shadow-sm shadow-rose-200 dark:shadow-none"
-              >
-                {submitting ? t.cancellingButton : t.confirmCancelButton}
-              </button>
+              )}
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {t.cancelModalDesc}{' '}
+                <strong className="text-rose-600 dark:text-rose-400">
+                  ฿{Number(cancelTarget.amount).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
+                </strong>{' '}
+                {t.cancelModalSub}
+              </p>
+              {sourceW && cancelPreview && (
+                <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 p-3 text-xs text-rose-800 dark:text-rose-300 space-y-1">
+                  <p>
+                    <strong>{formatBilingualLabel(sourceW.name, lang)}:</strong> ฿{sourceW.balance.toFixed(2)} &rarr; ฿{cancelPreview.balanceAfter.toFixed(2)}
+                  </p>
+                  {isCancelOverdraft && (
+                    <p className="font-semibold text-rose-600 dark:text-rose-400 pt-1">{t.cancelOverdraftWarning}</p>
+                  )}
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setCancelTarget(null);
+                  }}
+                  className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {t.doNotCancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting || isCancelOverdraft}
+                  onClick={handleConfirmCancel}
+                  className="rounded-2xl bg-rose-500 dark:bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-600 dark:hover:bg-rose-700 disabled:opacity-50 shadow-sm shadow-rose-200 dark:shadow-none"
+                >
+                  {submitting ? t.cancellingButton : t.confirmCancelButton}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Double-Check Archive Modal (BR-06) */}
       {archiveTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.archiveModalTitle}</h3>
+            {error && (
+              <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                {error}
+              </div>
+            )}
             <p className="text-xs text-slate-600 dark:text-slate-300">
-              {t.archiveModalDesc} <strong>{archiveTarget.name}</strong>? {t.archiveModalSub}
+              {t.archiveModalDesc} <strong>{formatBilingualLabel(archiveTarget.name, lang)}</strong>? {t.archiveModalSub}
             </p>
             <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 p-3 text-xs text-amber-800 dark:text-amber-300">
               {t.currentBalanceLabel}{' '}
@@ -1572,7 +1687,10 @@ export default function DashboardPage() {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setArchiveTarget(null)}
+                onClick={() => {
+                  setError('');
+                  setArchiveTarget(null);
+                }}
                 className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 {t.cancel}
@@ -1591,26 +1709,34 @@ export default function DashboardPage() {
       )}
 
       {/* Double-Check Restore Modal (F-05 / BR-05 / TEST-10) */}
-      {restoreTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
-            <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.restoreModalTitle}</h3>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              {t.restoreModalDesc}{' '}
-              <strong className="text-teal-600 dark:text-teal-400">
-                ฿{Number(restoreTarget.amount).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
-              </strong>{' '}
-              {t.backToFolder} <strong>{restoreTarget.wallet?.name}</strong>?
-            </p>
-            {(() => {
-              const sourceW = wallets.find((w) => w.id === restoreTarget.walletId);
-              if (!sourceW) return null;
-              const after =
-                restoreTarget.type === 'EXPENSE'
-                  ? sourceW.balance - restoreTarget.amount
-                  : sourceW.balance + restoreTarget.amount;
-              const isOverdraftState = restoreTarget.type === 'EXPENSE' && sourceW.balance < restoreTarget.amount;
-              return (
+      {restoreTarget && (() => {
+        const sourceW = wallets.find((w) => w.id === restoreTarget.walletId);
+        const after = sourceW
+          ? restoreTarget.type === 'EXPENSE'
+            ? sourceW.balance - restoreTarget.amount
+            : sourceW.balance + restoreTarget.amount
+          : 0;
+        const isOverdraftState = Boolean(
+          sourceW && restoreTarget.type === 'EXPENSE' && sourceW.balance < restoreTarget.amount
+        );
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl shadow-pink-500/15 dark:shadow-none border border-pink-100 dark:border-slate-800 space-y-4">
+              <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">{t.restoreModalTitle}</h3>
+              {error && (
+                <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  {error}
+                </div>
+              )}
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                {t.restoreModalDesc}{' '}
+                <strong className="text-teal-600 dark:text-teal-400">
+                  ฿{Number(restoreTarget.amount).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
+                </strong>{' '}
+                {t.backToFolder} <strong>{formatBilingualLabel(restoreTarget.wallet?.name, lang)}</strong>?
+              </p>
+              {sourceW && (
                 <div
                   className={`rounded-2xl p-3 text-xs space-y-1 ${
                     isOverdraftState
@@ -1619,34 +1745,37 @@ export default function DashboardPage() {
                   }`}
                 >
                   <p>
-                    <strong>{sourceW.name}:</strong> ฿{sourceW.balance.toFixed(2)} &rarr; ฿{after.toFixed(2)}
+                    <strong>{formatBilingualLabel(sourceW.name, lang)}:</strong> ฿{sourceW.balance.toFixed(2)} &rarr; ฿{after.toFixed(2)}
                   </p>
                   {isOverdraftState && (
                     <p className="font-semibold text-rose-600 dark:text-rose-400">{t.restoreOverdraftWarning}</p>
                   )}
                 </div>
-              );
-            })()}
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setRestoreTarget(null)}
-                className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                {t.cancel}
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleConfirmRestore}
-                className="rounded-2xl bg-teal-400 dark:bg-teal-500 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 dark:hover:bg-teal-600 disabled:opacity-50 shadow-sm shadow-teal-200 dark:shadow-none"
-              >
-                {submitting ? t.restoringButton : t.confirmRestoreButton}
-              </button>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setRestoreTarget(null);
+                  }}
+                  className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {t.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting || isOverdraftState}
+                  onClick={handleConfirmRestore}
+                  className="rounded-2xl bg-teal-400 dark:bg-teal-500 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 dark:hover:bg-teal-600 disabled:opacity-50 shadow-sm shadow-teal-200 dark:shadow-none"
+                >
+                  {submitting ? t.restoringButton : t.confirmRestoreButton}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
