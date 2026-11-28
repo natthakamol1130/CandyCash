@@ -185,6 +185,70 @@ describe('F-06: Daily Safe-to-Spend, Search/Filter & Admin Catalog/Templates', (
       expect(tplJson.data.isSystem).toBe(true);
     });
 
+    it('should reject duplicate system category and budget template names with 409 Conflict (Issues #44, #45)', async () => {
+      const uniqueCatName = `UniqueCat-${Date.now()}`;
+      const catFirst = await createCategoryRoute(
+        new NextRequest('http://localhost:3000/api/categories', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: `candycash_session=${adminToken}`,
+          },
+          body: JSON.stringify({ name: uniqueCatName, type: 'EXPENSE', icon: 'tag' }),
+        })
+      );
+      expect(catFirst.status).toBe(201);
+
+      const catDup = await createCategoryRoute(
+        new NextRequest('http://localhost:3000/api/categories', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: `candycash_session=${adminToken}`,
+          },
+          body: JSON.stringify({ name: uniqueCatName.toLowerCase(), type: 'EXPENSE', icon: 'tag' }),
+        })
+      );
+      expect(catDup.status).toBe(409);
+      const catDupJson = await catDup.json();
+      expect(catDupJson.code).toBe('CATEGORY_ALREADY_EXISTS');
+
+      const uniqueTplName = `UniqueTemplate-${Date.now()}`;
+      const tplFirst = await createTemplateRoute(
+        new NextRequest('http://localhost:3000/api/budget-templates', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: `candycash_session=${adminToken}`,
+          },
+          body: JSON.stringify({
+            name: uniqueTplName,
+            description: 'First instance',
+            rulesJson: JSON.stringify({ recommendedMonthlyBudget: 15000 }),
+          }),
+        })
+      );
+      expect(tplFirst.status).toBe(201);
+
+      const tplDup = await createTemplateRoute(
+        new NextRequest('http://localhost:3000/api/budget-templates', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            cookie: `candycash_session=${adminToken}`,
+          },
+          body: JSON.stringify({
+            name: uniqueTplName.toLowerCase(),
+            description: 'Duplicate instance',
+            rulesJson: JSON.stringify({ recommendedMonthlyBudget: 15000 }),
+          }),
+        })
+      );
+      expect(tplDup.status).toBe(409);
+      const tplDupJson = await tplDup.json();
+      expect(tplDupJson.code).toBe('TEMPLATE_ALREADY_EXISTS');
+    });
+
     it('should allow both USER and ADMIN to read categories and budget templates (200 OK)', async () => {
       const adminCatRes = await getCategoriesRoute(
         new NextRequest('http://localhost:3000/api/categories', {
