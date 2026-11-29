@@ -15,7 +15,7 @@
 | **Personal Account Owner** | `USER` | สร้างโฟลเดอร์/กระเป๋าบันทึกเงินส่วนตัว (เลือกสีและไอคอนได้), จดบันทึกรายรับ-รายจ่ายผ่านฟอร์มมาตรฐานพร้อมระบุหมวดหมู่และบันทึกช่วยจำ, ยกเลิกรายการหรือย้ายรายการข้ามโฟลเดอร์ด้วยตนเองผ่านระบบ **Double-Check** ภายในกรอบเวลา 7 วัน, กู้คืนรายการที่ยกเลิกจากถังขยะภายในกรอบเวลา 7 วัน, ตั้งงบรายเดือนหรือเลือกใช้สูตรจัดงบแนะนำเพื่อดูยอดที่ใช้ได้ต่อวัน, ตั้งกระปุกออมเงิน และดูรายงานสรุปผล |
 | **System & Catalog Administrator** | `ADMIN` | สร้างและจัดการหมวดหมู่มาตรฐานกลางของระบบ (`System Categories`), สร้างและอัปเดต **สูตรจัดงบแนะนำ (`Starter Budget Templates`)** เพื่ออำนวยความสะดวกให้ `USER` นำไปใช้งาน และช่วยเหลือจัดการปลดล็อกบัญชี/งวดบัญชีเมื่อ `USER` แจ้งปัญหาเข้ามา โดยไม่มีสิทธิ์เข้าถึงโฟลเดอร์หรือรายการเงินส่วนตัวของ `USER` |
 
-## 3. Functional Requirements (`FR-01 .. FR-12` — Sprint 1 Maintenance & Planned Roadmap)
+## 3. Functional Requirements (`FR-01 .. FR-12` — v4.0 Deliverable 2 Baseline)
 | ID | Requirement Description (Observable Behavior) | Planned Sprint |
 | :--- | :--- | :--- |
 | **FR-01** | **Authentication & Session Identity:** ผู้ใช้สามารถ Login ด้วย Email/Password, ตรวจสอบตัวตนและ Role ปัจจุบัน (`GET /api/auth/me` คืนค่า `USER` หรือ `ADMIN`) และ Logout เพื่อล้าง Session Cookie ได้ | Sprint 1 |
@@ -31,7 +31,7 @@
 | **FR-11** | **Financial Analytics Dashboard & CSV Export:** แสดงกราฟสรุป Cashflow รายเดือน/รายวัน เปรียบเทียบเดือนก่อนหน้า และส่งออกรายการเดินบัญชีเป็นไฟล์ CSV | Sprint 3 |
 | **FR-12** | **Fiscal Month-End Lock & Admin Unlock Recovery:** `USER` สั่งล็อกงวดบัญชีสิ้นเดือน (`CLOSED`) เพื่อกันการเผลอแก้ข้อมูลเดือนเก่า และสามารถส่งคำขอให้ `ADMIN` ช่วยปลดล็อกเมื่อเผลอกดล็อกผิดได้ | Sprint 3 |
 
-## 4. Business Rules (`BR-01 .. BR-10` — Contract v2.1 Enforcements)
+## 4. Business Rules (`BR-01 .. BR-10` — v4.0 Deliverable 2 Baseline)
 | ID | Business Rule Definition & Validation Enforcement | Planned Sprint |
 | :--- | :--- | :--- |
 | **BR-01** | **Monetary Precision, Initial Balance & Category Type Match:** `amount > 0.00` (ทศนิยมไม่เกิน 2 ตำแหน่ง); `initial_balance >= 0.00`; และ `transaction.type` ต้องตรงกับ `category.type` เสมอ (`422 CATEGORY_TYPE_MISMATCH`) | Sprint 1 |

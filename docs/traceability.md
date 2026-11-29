@@ -3,7 +3,7 @@
 **Product:** CandyCash — Smart Personal Money & Expense Logging System  
 **Deliverable:** CPE 334 Project Deliverable 2 — Part D (10 Points)  
 **Team:** `maimuu` (`@natthakamol1130` & `@Suprawi5227`)  
-**Verified Release Snapshot:** `v2.0.0-sprint2` (Commit `1d421bd8`, PR `#66`, Deploy Run `46301993351`, **18 test files / 134/134 tests passing, 0 failed, 0 skipped** on PostgreSQL 16) + Sprint 3 Contract `v4.0` (`PR #67`, `5b19280`)
+**Verified Release Snapshot:** `v2.0.0-sprint2` (Git Tag on Commit `1d421bd8`, PR `#66`, CI Run `46301597978`, Deploy Run `46301993351`, **18 test files / 134/134 tests passing, 0 failed, 0 skipped** on PostgreSQL 16) + Sprint 3 Contract `v4.0` (`PR #67`, `5b19280`)
 
 > **Honest Reporting Policy (Deliverable 2 Section 3.4):** ทุกแถวระบุชัดเจนว่า **Implemented (`Yes`/`No`)** และ **Verified & Passed (`Yes`/`No`)** ตามผลรันจริง ห้ามระบุว่า "Done" สำหรับเทสต์ที่ยังไม่ได้รัน (`F-10`, `F-11`, `NFR-04` แสดงสถานะ `Planned` อย่างตรงไปตรงมา) และเมื่อ `F-12` (`#59`) ถูก merge & รันบน PostgreSQL 16 CI แล้ว จะอัปเดตแถว `FR-12` / `BR-08` เป็นเวอร์ชัน `v2.1.0-deliverable2-rc`
 
