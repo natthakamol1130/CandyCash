@@ -30,7 +30,7 @@ To enable parallel development without blocking and enforce peer review on every
 | Work Item | GitHub Issue | Feature / Scope | Primary Author | Code Reviewer | Branch Name | Dedicated UI Component (Anti-Conflict) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **S2-00** | **#53** | Sprint 2 Contracts (`v3.0`) | Both Members | `@Suprawi5227` | `docs/s2-contracts` | None (Docs only) |
-| **S2-01** | **#53** | Shared Prisma Schema Migration & Seed Fix | `@natthakamol1130` | `@Suprawi5227` | `chore/s2-schema-migration` | None (DB & Seed only) |
+| **S2-01** | **#53** | Shared Prisma Schema Migration, Middleware Guard, `sanitizeWallet()` & Seed Fix (`POL-01`) | `@natthakamol1130` | `@Suprawi5227` | `chore/s2-schema-migration` | None (DB, Middleware, Serializer & Seed) |
 | **S2-02** | **#54** | **`F-07`**: Category Budget Envelopes & Over-Budget Alert + UI Polish | `@Suprawi5227` | `@natthakamol1130` | `feat/f07-budget-envelopes` | `src/components/BudgetEnvelopesPanel.tsx` |
 | **S2-03** | **#55** | **`F-08`**: Atomic Inter-Wallet Transfer (`BR-07`) | `@natthakamol1130` | `@Suprawi5227` | `feat/f08-inter-wallet-transfer` | `src/components/TransferModal.tsx` |
 | **S2-04** | **#56** | **`F-09a`**: Savings Goal Jars & Target Predictor (`BR-07`) | `@natthakamol1130` | `@Suprawi5227` | `feat/f09a-savings-jars` | `src/components/SavingsJarsPanel.tsx` |
@@ -39,19 +39,21 @@ To enable parallel development without blocking and enforce peer review on every
 
 > **Anti-Conflict Rule for `src/app/dashboard/page.tsx`:** Because `src/app/dashboard/page.tsx` currently exceeds 1,800 lines, every new Sprint 2 feature UI MUST live in its own dedicated component under `src/components/`. Changes to `src/app/dashboard/page.tsx` are restricted to minimal import/tab wiring and shared state callbacks.
 
-### 2.2 Shared Database Schema Migration Contract (`chore/s2-schema-migration`)
+### 2.2 Shared Database Schema, Middleware & Serializer Contract (`chore/s2-schema-migration`)
 
-Executed and merged to `staging` **before** feature branches diverge so all Sprint 2 branches share one consistent PostgreSQL schema:
+Executed and merged to `staging` **before** feature branches diverge so all Sprint 2 branches share one consistent PostgreSQL schema, RBAC perimeter, and wallet serializer:
 
-| Prisma Model | Change Type | Exact Schema Specification | Layer Change Note |
+| Prisma Model / Shared Module | Change Type | Exact Specification | Layer Change & Production Compatibility Note |
 | :--- | :--- | :--- | :--- |
-| **`Wallet`** | **Modified** | Add `isLocked Boolean @default(false)` and `pinHash String?` (bcrypt hash, cost >= 10). Add relation `incomingTransfers Transaction[] @relation("TransferTargetWallet")` if relational join is desired, or nullable `targetWalletId` indexed FK. | Required for `BR-09` (`F-09b`). `pinHash` MUST NEVER be returned in any API JSON payload (expose `isLocked` and `hasPin` booleans only). |
+| **`Wallet`** | **Modified** | Add `isLocked Boolean @default(false)` and `pinHash String?` (bcrypt hash, cost >= 10). | Required for `BR-09` (`F-09b`). `pinHash` MUST NEVER be returned in any API JSON payload (expose `isLocked` and `hasPin` booleans only via shared `sanitizeWallet()`). |
 | **`Transaction`** | **Modified** | Add nullable columns `targetWalletId String?`, `savingsJarId String?`, `transferGroupId String?`. Document `type` values: `"INCOME" \| "EXPENSE" \| "TRANSFER_OUT" \| "TRANSFER_IN" \| "SAVINGS_ALLOCATION"`. Add index on `transferGroupId`. | Required for `F-08` and `F-09a` while preserving `BR-07` (expense analytics and budget calculations filter strictly on `type === 'EXPENSE'` and `isCancelled === false`). |
-| **`BudgetEnvelope`** | **Constraint Only** | **No new table** (model already exists in `prisma/schema.prisma`). Add `@@unique([userId, categoryId])`. | Prevents duplicate monthly envelopes for the same user and category in `F-07`. |
-| **`SavingsJar`** | **No Change** | **No structural change required** (model already exists with `id`, `userId`, `name`, `targetAmount`, `currentAmount`, `targetDate`, `isCompleted`, timestamps). Optional relation `transactions Transaction[]`. | Existing columns satisfy `F-09a`. |
-| **`Category`** | **Constraint Only** | Add `@@unique([name, type])` (or enforce case-insensitive duplicate guard in service before insert). | Addresses Lab 6 peer-review feedback on duplicate system categories. |
-| **`BudgetTemplate`** | **Constraint Only** | Add `@unique` on `name` (or enforce duplicate guard in service before insert). | Addresses Lab 6 peer-review feedback on duplicate admin templates. |
+| **`BudgetEnvelope`** | **Constraint Only** | **No new table** (model already exists in `prisma/schema.prisma` and is currently empty on Production DB). Add `@@unique([userId, categoryId])`. | Prevents duplicate monthly envelopes for the same user and category in `F-07`. |
+| **`SavingsJar`** | **No Change** | **No structural change required** (model already exists with `id`, `userId`, `name`, `targetAmount`, `currentAmount`, `targetDate`, `isCompleted`, timestamps). | Existing columns satisfy `F-09a`. |
+| **`Category`** | **No DB Change** | **Do NOT add DB-level `@@unique`** (Production Cloud SQL retains duplicate test rows from Lab 6 UAT; adding a DB unique index would break `prisma migrate deploy`). Enforce case-insensitive uniqueness in API/Service (`409 CATEGORY_ALREADY_EXISTS` already implemented in `src/app/api/categories/route.ts`) plus `409 CATEGORY_IN_USE` before deletion (`POL-04`). | Preserves zero-downtime Cloud Run migration compatibility while preventing new duplicates and cascade data loss. |
+| **`BudgetTemplate`** | **No DB Change** | **Do NOT add DB-level `@unique`** (same Production Cloud SQL migration-safety reason). Enforce case-insensitive uniqueness in API/Service (`409 TEMPLATE_ALREADY_EXISTS` already implemented in `src/app/api/budget-templates/route.ts`). | Preserves zero-downtime Cloud Run migration compatibility. |
 | **`User`** | **No Change** | **No change required in Sprint 2.** | Existing auth/session & `monthlyBudgetTarget` remain intact. |
+| **`src/middleware.ts`** | **Defense-in-Depth** | Extend `BR-03` personal route guard (`ADMIN` -> `403`) to cover `/api/wallets`, `/api/transactions`, `/api/trash`, `/api/budget`, `/api/envelopes`, `/api/transfers`, `/api/savings-jars`, and `/api/fiscal-periods`, while keeping `/api/admin/*` restricted to `ADMIN` (`USER` -> `403`). | Enforces bidirectional RBAC both at the Edge Middleware perimeter and inside route handlers. |
+| **`sanitizeWallet()` Helper** | **Shared Utility** | Shared serializer (`src/lib/wallet-serializer.ts` / `wallet-service.ts`) stripping `pinHash` and returning `{ ...rest, isLocked, hasPin: Boolean(pinHash) }` across all wallet endpoints AND nested `include: { wallet: true }` responses in `/api/transactions` and `/api/trash`. | Guarantees `0` leakage of `pinHash` on every API path (`BR-09`, `NFR-03`). |
 
 > **Precision Consistency Note (SRS vs Prisma):** Existing Sprint 1 monetary columns use PostgreSQL `DOUBLE PRECISION` (`Float` in Prisma) with `Number(value.toFixed(2))` rounding at every service boundary. Sprint 2 preserves column compatibility to avoid destructive data casting on live Cloud Run Cloud SQL; monetary inputs are strictly validated to positive numbers with at most 2 decimal places (`BR-01`), and full migration to `Decimal(12,2)` is tracked transparently in the Change Log / Technical Debt register.
 
@@ -100,7 +102,7 @@ sequenceDiagram
 | Layer | Specification & Explicit No-Change Declaration |
 | :--- | :--- |
 | **UI Layer** | Create `src/components/BudgetEnvelopesPanel.tsx` showing: (1) Envelope list per `EXPENSE` category with spent/limit figures, percentage badge, and 3-tier progress bar: **Green (`SAFE`)** when `< alertThresholdPercent` (default `< 80%`), **Amber (`WARNING`)** when `80% <= pct < 100%`, **Red (`EXCEEDED`)** when `>= 100%`; (2) Create / Edit / Delete Envelope modal; (3) Over-Budget Double-Check warning modal triggered on `409 OVER_BUDGET_CONFIRMATION_REQUIRED` showing current spent, limit, projected total, and over-budget amount before allowing user to confirm (`overBudgetConfirmed: true`). Full TH/EN and Light/Dark support. |
-| **API Layer** | New routes: `GET /api/envelopes`, `POST /api/envelopes`, `PATCH /api/envelopes/:id`, `DELETE /api/envelopes/:id`. Extend `POST /api/transactions` request body with optional `overBudgetConfirmed?: boolean`. |
+| **API Layer** | New routes: `GET /api/envelopes`, `POST /api/envelopes`, `PATCH /api/envelopes/:id`, `DELETE /api/envelopes/:id`. Extend `TransactionServiceError` (`details?: Record<string, unknown>`), `src/app/api/transactions/route.ts` error serializer, and `POST /api/transactions` request body with optional `overBudgetConfirmed?: boolean`. |
 | **Data Layer** | **No new table required** (`BudgetEnvelope` already exists). Add `@@unique([userId, categoryId])` in `chore/s2-schema-migration`. Spent calculation aggregates `Transaction` where `createdById = userId`, `categoryId`, `type = 'EXPENSE'`, `isCancelled = false`, and `transactionDate` within the current calendar month (excludes `INCOME`, `TRANSFER_*`, `SAVINGS_ALLOCATION` per `BR-07`). |
 
 ### 3.3 API Contracts (`F-07`)
@@ -137,7 +139,7 @@ sequenceDiagram
 - **Success (`201 Created`):** Created envelope object with computed current-month usage.
 - **Validation & Errors:**
   - `400 INVALID_BUDGET_LIMIT`: `monthlyLimit` is missing, NaN, or `<= 0`, or has > 2 decimal places.
-  - `400 INVALID_THRESHOLD`: `alertThresholdPercent` not within `(0, 100]`.
+  - `400 INVALID_THRESHOLD`: `alertThresholdPercent` not within `[1, 100]`.
   - `404 CATEGORY_NOT_FOUND`: `categoryId` does not exist.
   - `422 INVALID_ENVELOPE_CATEGORY`: target category has `type !== 'EXPENSE'` (cannot set spending envelope on `INCOME` category).
   - `409 ENVELOPE_ALREADY_EXISTS`: envelope for `(userId, categoryId)` already exists.
@@ -227,7 +229,7 @@ sequenceDiagram
 | Layer | Specification & Explicit No-Change Declaration |
 | :--- | :--- |
 | **UI Layer** | Create `src/components/TransferModal.tsx` accessible via a "Transfer / โอนข้ามกระเป๋า" button in the Wallet section. Displays source wallet dropdown (active wallets with current balance), target wallet dropdown (excluding selected source), amount input, note, optional date, optional PIN input when source wallet has `isLocked === true`, and live before/after balance preview for both wallets. Transfer entries render with distinct Mint/Blue Transfer badges (not red Expense badges). |
-| **API Layer** | New routes: `POST /api/transfers` and `GET /api/transfers` (lists user's transfer history). Existing `GET /api/budget` and `GET /api/transactions` summaries require **no formula breakage** because they already filter `type === 'EXPENSE'` (explicitly verified by `TEST-19` per `BR-07`). Existing `moveTransaction`, `cancelTransaction`, and `restoreTransaction` add an explicit guard rejecting `TRANSFER_OUT`/`TRANSFER_IN` single-leg mutations (`400 TRANSFER_OPERATION_NOT_ALLOWED`). |
+| **API Layer** | New routes: `POST /api/transfers` and `GET /api/transfers` (lists user's transfer history). Extend `GET /api/transactions` `typeParam` filter to accept all 5 types (`INCOME \| EXPENSE \| TRANSFER_OUT \| TRANSFER_IN \| SAVINGS_ALLOCATION`) and verify `dashboard-helpers` / Recent Entries rendering. Existing `GET /api/budget` and `GET /api/transactions` expense summaries require **no formula breakage** because they strictly filter `type === 'EXPENSE'` (explicitly verified by `TEST-19` per `BR-07`). Existing `moveTransaction`, `cancelTransaction`, and `restoreTransaction` add an explicit guard rejecting `TRANSFER_OUT`, `TRANSFER_IN`, and `SAVINGS_ALLOCATION` single-leg mutations (`400 TRANSFER_OPERATION_NOT_ALLOWED`). |
 | **Data Layer** | Uses existing `Wallet` and `Transaction` tables with new nullable columns `targetWalletId`, `transferGroupId` added in `chore/s2-schema-migration`. Each transfer inserts 2 linked rows (`TRANSFER_OUT` on source wallet with `targetWalletId = toWalletId`, `TRANSFER_IN` on target wallet with `targetWalletId = fromWalletId`, both sharing one UUID `transferGroupId`) inside a single `prisma.$transaction`. |
 
 ### 4.3 API Contracts (`F-08`)
@@ -296,13 +298,13 @@ sequenceDiagram
 
 ### 5.1 Feature SDS & Target Predictor Specification
 
-- **Target Predictor Calculation (Deterministic Backend Formula):**
+- **Target Predictor Calculation & Zero-Division Boundary Guards (Deterministic Backend Formula):**
   - `remainingAmount = Math.max(0, Number((targetAmount - currentAmount).toFixed(2)))`
   - `progressPercent = targetAmount > 0 ? Math.min(100, Number(((currentAmount / targetAmount) * 100).toFixed(1))) : 0`
-  - **Pace-based Estimate:** Let `daysActive = Math.max(1, Math.ceil((now - createdAt) / 86_400_000))` and `averageDailySavings = Number((currentAmount / daysActive).toFixed(2))`.
-    - If `remainingAmount === 0`: `estimatedDaysToTarget = 0`, `projectedCompletionDate = now.toISOString()` (jar completed).
-    - Else if `averageDailySavings > 0`: `estimatedDaysToTarget = Math.ceil(remainingAmount / averageDailySavings)`, `projectedCompletionDate = addDays(now, estimatedDaysToTarget)`.
-    - Else (`currentAmount === 0`): `estimatedDaysToTarget = null`, `projectedCompletionDate = null` (UI prompts user to make first allocation or enter a simulated daily saving rate).
+  - **Pace-based Estimate & `predictorStatus` (prevents `NaN` / `Infinity`):** Let `daysActive = Math.max(1, Math.ceil((now - createdAt) / 86_400_000))` and `averageDailySavings = Number((currentAmount / daysActive).toFixed(2))`.
+    - If `currentAmount >= targetAmount` (`remainingAmount === 0`): `predictorStatus = "COMPLETED"`, `estimatedDaysToTarget = 0`, `projectedCompletionDate = now.toISOString()`.
+    - Else if `averageDailySavings > 0`: `predictorStatus = "ON_TRACK"`, `estimatedDaysToTarget = Math.ceil(remainingAmount / averageDailySavings)`, `projectedCompletionDate = addDays(now, estimatedDaysToTarget)`.
+    - Else (`currentAmount === 0` or `averageDailySavings === 0`): `predictorStatus = "NO_PACE_DATA"`, `estimatedDaysToTarget = null`, `projectedCompletionDate = null` (UI prompts user to make first allocation or enter a simulated daily saving rate).
   - **Deadline-based Target Rate (when `targetDate` is set and in the future):**
     - `daysUntilTargetDate = Math.max(1, Math.ceil((targetDate - now) / 86_400_000))`
     - `requiredDailySavings = Number((remainingAmount / daysUntilTargetDate).toFixed(2))`
@@ -468,10 +470,10 @@ These bounded polish items are folded into Sprint 2 PRs without changing baselin
 
 | Item ID | Source | Owner | Specific Improvement | Target PR |
 | :--- | :--- | :--- | :--- | :--- |
-| **POL-01** | Code Audit (`NFR-05`) | `@natthakamol1130` | Fix `prisma/seed.ts` lines 41 & 100 so `bcrypt.hash()` uses `adminPassword` and `demoPassword` env vars instead of hardcoded fallback literals. | `chore/s2-schema-migration` |
+| **POL-01** | Code Audit (`NFR-05`) | `@natthakamol1130` | Fix `prisma/seed.ts` lines 41 & 100 so `bcrypt.hash()` uses `adminPassword` and `demoPassword` env vars; enforce production fail-fast (`NODE_ENV === 'production'` throws if required password env vars are missing, while preserving non-production local dev defaults) + add Sprint 2 demo seed data (`BudgetEnvelope`, `SavingsJar` when `SEED_DEMO_DATA=true`). Verify GCP Secret Manager credentials match team test accounts prior to deploy. | `chore/s2-schema-migration` |
 | **POL-02** | Lab 7 Carryover | `@natthakamol1130` | Fix Cancel Modal archived-wallet check in `dashboard/page.tsx` to inspect `Boolean(cancelTarget.wallet?.isArchived \|\| sourceW?.isArchived)`. | `feat/f08-inter-wallet-transfer` |
 | **POL-03** | Lab 6 Peer Review | `@Suprawi5227` | Fix `dashboard/page.tsx` initial `useEffect` so `ADMIN` sessions do not fire user-only API calls (eliminates red `403` browser console noise while keeping backend `403` guard intact). | `feat/f07-budget-envelopes` |
-| **POL-04** | Lab 6 Peer Review | `@Suprawi5227` | Upgrade Admin Console: allow custom template ratios (not hardcoded `50/30/20`), add success toast & delete action, show recommended budget amount in User template dropdown, and support TH/EN labels. | `feat/f07-budget-envelopes` |
+| **POL-04** | Lab 6 Peer Review | `@Suprawi5227` | Upgrade Admin Console: allow custom template ratios (not hardcoded `50/30/20`), add success toast, active status & safe delete action (protect the 6 core seeded system categories and reject deletion with `409 CATEGORY_IN_USE` when referenced by any `Transaction` or `BudgetEnvelope` to prevent `onDelete: Cascade` data loss), show recommended budget amount in User template dropdown, and support TH/EN labels. | `feat/f07-budget-envelopes` |
 | **POL-05** | Lab 6 Peer Review (`DEFECT-04`) | `@Suprawi5227` | Disable Record Transaction submit button when `!txAmount \|\| Number(txAmount) <= 0`; translate wallet types (`CASH`/`BANK`/`EWALLET`/`POCKET`) in Thai mode. | `feat/f09b-pin-lock-batch-archive` |
 | **POL-06** | Lab 7 Carryover | `@Suprawi5227` | Add `transactionDate` date picker input to Record Transaction modal so users can log backdated receipts accurately. | `feat/f09b-pin-lock-batch-archive` |
 
