@@ -14,17 +14,17 @@ CandyCash is a full-stack personal money management and expense logging web appl
 
 | Sprint | Feature ID | Capability | Status |
 | :--- | :--- | :--- | :--- |
-| Sprint 1 | `F-01` | Role-based Authentication & Bidirectional RBAC (`USER` vs `ADMIN`, `BR-03`) | Accepted (`v1.0.0`) |
-| Sprint 1 | `F-02` | Personal Money Folders / Wallets & Reversible Archive | Accepted (`v1.0.0`) |
-| Sprint 1 | `F-03` | Atomic Income/Expense Recording & Concurrent Overdraft Guard (`BR-01`, `BR-02`) | Accepted (`v1.0.0`) |
-| Sprint 1 + Lab 7 | `F-04` | Double-Check Move & Cancel with 7-Day Cutoff (`BR-04`, `BR-05a`, `BR-06`) | Accepted (`v1.1.0-lab7`) |
-| Sprint 1 + Lab 7 | `F-05` | Trash & Double-Check Restore with 7-Day Cutoff (`BR-05b`) | Accepted (`v1.1.0-lab7`) |
-| Sprint 1 | `F-06` | Safe-to-Spend Daily Budget, Search/Filter & Admin System Catalog | Accepted (`v1.0.0`) |
+| Sprint 1 | `F-01` | Role-based Authentication & Bidirectional RBAC (`USER` vs `ADMIN`, `BR-03`) | Accepted (`v1.0.0-sprint1`) |
+| Sprint 1 | `F-02` | Personal Money Folders / Wallets & Reversible Archive | Accepted (`v1.0.0-sprint1`) |
+| Sprint 1 | `F-03` | Atomic Income/Expense Recording & Concurrent Overdraft Guard (`BR-01`, `BR-02`) | Accepted (`v1.0.0-sprint1`) |
+| Sprint 1 + Lab 7 | `F-04` | Double-Check Move & Cancel with 7-Day Cutoff (`BR-04`, `BR-05a`, `BR-06`) | Accepted (`v1.3.0-lab7-lifecycle-maintenance`) |
+| Sprint 1 + Lab 7 | `F-05` | Trash & Double-Check Restore with 7-Day Cutoff (`BR-05b`) | Accepted (`v1.3.0-lab7-lifecycle-maintenance`) |
+| Sprint 1 | `F-06` | Safe-to-Spend Daily Budget, Search/Filter & Admin System Catalog | Accepted (`v1.0.0-sprint1` -> `v2.0.0-sprint2`) |
 | Sprint 2 | `F-07` | Category Budget Envelopes & Over-Budget Double-Check Guardrail (`409`) | Accepted (`v2.0.0-sprint2`) |
 | Sprint 2 | `F-08` | Atomic Inter-Wallet Transfer with `BR-07` Expense Separation | Accepted (`v2.0.0-sprint2`) |
 | Sprint 2 | `F-09a` | Savings Goal Jars, Atomic Allocation & Deterministic Target Predictor | Accepted (`v2.0.0-sprint2`) |
 | Sprint 2 | `F-09b` | PIN-Locked Spending Folders (`BR-09`), Batch Archive & Unarchive (`BR-10`) | Accepted (`v2.0.0-sprint2`) |
-| Sprint 3 | `F-12` | Fiscal Month-End Closing Lock (`BR-08`) & Privacy-Safe Admin Unlock (`BR-03`) | Implemented & Tested (`v2.1.0-deliverable2-rc`) |
+| Sprint 3 | `F-12` | Fiscal Month-End Closing Lock (`BR-08`) & Privacy-Safe Admin Unlock (`BR-03`) | Tested (`PR #69`, CI `46304208115` 140/140 PASS -> `v2.1.0-deliverable2-rc`) |
 | Sprint 3 | `F-10` | Recurring Bills & Monthly Due Reminder (`AC-25..AC-27`) | Planned (Target: 11–12 Dec 2026) |
 | Sprint 3 | `F-11` | Financial Analytics Dashboard, CSV Export & `NFR-04` Benchmark (`AC-28..AC-30`) | Planned (Target: 12 Dec 2026) |
 
@@ -142,14 +142,14 @@ npx prisma migrate deploy
 npm test
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs this exact full PostgreSQL 16 test suite, `npx tsc --noEmit`, `npm run build`, and multi-stage Docker build on every pull request and push to `staging` or `main`.
+GitHub Actions (`.github/workflows/ci-docker.yml`) runs this exact full PostgreSQL 16 test suite (`20 test files / 140 tests`), `npx tsc --noEmit`, `npm run build`, and multi-stage Docker build on every pull request and push to `staging` or `main`.
 
 ---
 
 ## 7. Cloud Run Deployment & Rollback Overview
 
 - **Automatic CD (`main` branch):** Merging a verified Release PR (`staging -> main`) triggers `.github/workflows/deploy.yml`, which builds and pushes the immutable container image to Artifact Registry, runs the Cloud Run migration Job (`npx prisma migrate deploy` + `prisma/seed.ts`), deploys the new Cloud Run service revision (`sb1c2a258`), and executes live smoke checks against `/api/health` and `/api/ready`.
-- **Safe Rollback:** Each stable milestone is tagged on `main` (e.g., `v1.1.0-lab7`, `v2.0.0-sprint2`, `v2.1.0-deliverable2-rc`). To roll back instantly without rebuilding, route 100% of Cloud Run traffic back to the prior healthy revision via `gcloud run services update-traffic` (and avoid destructive down-migrations on Cloud SQL).
+- **Safe Rollback:** Each major milestone is marked with an immutable Git tag on `main` (`v1.0.0-sprint1`, `v2.0.0-sprint2`, and `v2.1.0-deliverable2-rc`). To roll back instantly without rebuilding, route 100% of Cloud Run traffic back to the prior healthy revision via `gcloud run services update-traffic` (and avoid destructive down-migrations on Cloud SQL).
 
 ---
 

@@ -198,10 +198,10 @@ sequenceDiagram
 - **`AC-32` (User Unlock Request & Self-Unlock Prohibition):** `USER` owner can transition a `CLOSED` period to `UNLOCK_REQUESTED` by supplying a non-empty `reason`, cannot access another user's period (`403`), and is strictly forbidden from calling `POST /api/admin/fiscal-periods/:id/unlock` (`403 FORBIDDEN`).
 - **`AC-33` (`ADMIN` Privacy-Safe Unlock Recovery — `BR-03` + `FR-12`):** `ADMIN` can list `UNLOCK_REQUESTED` items via `GET /api/admin/fiscal-periods/requests` with zero wallet/balance/transaction fields exposed (`BR-03`), and approve unlock (`confirmed: true`) to reopen the period (`status: "OPEN"`), immediately allowing `USER` to record/modify valid transactions in that month again.
 - **DoD (`DoD-F12`):**
-  - [ ] `FiscalPeriod` Prisma migration committed and passing `prisma migrate deploy` cleanly.
-  - [ ] `tests/f12-fiscal-lock.test.ts` committed RED first, then passing GREEN on PostgreSQL 16 (`TEST-31`, `TEST-32`, `TEST-33`).
-  - [ ] `FiscalPeriodPanel.tsx` and Admin unlock queue verified in Light/Dark and TH/EN modes.
-  - [ ] Reviewed & merged by `@Suprawi5227` and deployed in Release Candidate `v2.1.0-deliverable2-rc`.
+  - [x] `FiscalPeriod` Prisma migration (`20261129200000_sprint3_fiscal_period`) committed and passing `prisma migrate deploy` cleanly (PR `#69`, CI Run `46304208115`).
+  - [x] `tests/f12-fiscal-lock.test.ts` committed RED (`70b0c32`) first, then passing GREEN (`cfcd6c8`) on PostgreSQL 16 (`TEST-31`, `TEST-32`, `TEST-33`; 20 files / 140/140 PASS).
+  - [x] `FiscalPeriodPanel.tsx` and Admin unlock queue implemented in Light/Dark and TH/EN modes and reviewed/merged to `staging` by `@Suprawi5227` (PR `#69`, `88cfbff`).
+  - [ ] Deployed on `main` and verified live on Cloud Run in Release Candidate `v2.1.0-deliverable2-rc`.
 
 ---
 

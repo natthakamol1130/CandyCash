@@ -19,7 +19,7 @@
 | **Lab 6 UAT Accepted Baseline** | `v1.2.2-lab6-uat-fixes` *(Release label on `main` commit)* | `8d3a43f` (`8d3a43f24a88c4ad1ba2432a267c3a53c0ba07e2`) | PR `#47`, `#48` | `sb1c2a258-00007-zz8` | 7/7 Partner UAT defects (`#40..#46`) resolved; Independent Retest **ACCEPTED** by Team กลุ่มครีมสุ (73/73 CI tests) |
 | **Lab 7 Maintained Baseline** | `v1.3.0-lab7-lifecycle-maintenance` *(Release label on `main` commit)* | `7a982b1` (`7a982b1a9facc55cf1580144ceedd1bc9ad61955`) | PR `#50`, `#51`, `#52` / CI `46273813321` | `sb1c2a258-00008-dl2` (Deploy `46274303424`) | `CR-L7-01` (`BR-05a`, `BR-05b`, `BR-06`) via RED→GREEN; **84/84** CI tests PASS |
 | **Sprint 2 Accepted Release** | **`v2.0.0-sprint2`** *(Git Tag)* | **`1d421bd`** (`1d421bd80a502607a3704451065fb38d0f89fca2`) | PR `#60`–`#66` / CI `46301597978` | Cloud Run `sb1c2a258` (Deploy `46301993351` **PASS**) | All Sprint 2 features (`F-07..F-09`) + `POL-01..POL-06` complete; **18 test files / 134/134** PostgreSQL 16 CI tests PASS (0 failed, 0 skipped) |
-| **Deliverable 2 Integrated RC** | `v2.1.0-deliverable2-rc` *(Target Git Tag)* | *(Updated upon final `F-12` + Docs merge to `main`)* | *(Final Release PR)* | *(Final Cloud Run revision)* | Integrates Sprint 1 + Sprint 2 + implemented Sprint 3 (`F-12` `BR-08`) |
+| **Deliverable 2 Integrated RC** | `v2.1.0-deliverable2-rc` *(Target Git Tag)* | `staging` integrated at `11f9359` (Final `main` SHA upon Release PR merge) | PR `#67`, `#68`, `#69` / CI `46304208115` | *(Final Cloud Run revision upon Release PR merge)* | Integrates Sprint 1 + Sprint 2 + Sprint 3 `F-12` (`BR-08`); **20 test files / 140/140** PostgreSQL 16 CI tests PASS (0 failed, 0 skipped) |
 
 ---
 
