@@ -392,9 +392,10 @@ describe('F-09a: Savings Goal Jars, Atomic Allocation & Target Predictor (AC-20,
 
   describe('TEST-21 / AC-21: Target Predictor Accuracy & BR-07 Non-Expense Separation', () => {
     it('computes accurate predictor metrics and keeps /api/budget and /api/envelopes unaffected by jar allocations (BR-07)', async () => {
+      // Add 60s buffer inside the 10-day and 20-day Math.ceil boundaries so sub-second DB execution time never rolls into 11/19 days
       const now = Date.now();
-      const tenDaysAgo = new Date(now - 10 * 86_400_000);
-      const twentyDaysAhead = new Date(now + 20 * 86_400_000);
+      const tenDaysAgo = new Date(now - 10 * 86_400_000 + 60_000);
+      const twentyDaysAhead = new Date(now + 20 * 86_400_000 - 60_000);
 
       const jar = await prisma.savingsJar.create({
         data: {
