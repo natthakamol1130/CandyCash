@@ -1,6 +1,8 @@
 # Part A: Software Requirements Specification (SRS) and Product Scope — CandyCash (`docs/srs.md`)
-**Product Name:** CandyCash — Smart Personal Money & Expense Logging System (`v2.1 Maintenance Release`)  
-**Theme:** Personal Money and Expense Logging System (CPE 334 Deliverable 1 & Lab 7 Maintenance)
+**Product Name:** CandyCash — Smart Personal Money & Expense Logging System (`v4.0 — Deliverable 2 Baseline`)  
+**Theme:** Personal Money and Expense Logging System (CPE 334 Deliverable 1, Labs 5–7 & Deliverable 2)  
+**Latest Accepted Sprint 2 Release:** `v2.0.0-sprint2` (Commit `1d421bd8`, PR `#66`, Cloud Run `sb1c2a258`, `134/134` PostgreSQL 16 CI tests passing)  
+**Approved Scope Note:** Public self-registration (Sign-up) remains intentionally excluded from Deliverable 2 scope; `F-01` retains seeded `USER`/`ADMIN` accounts (`bcrypt` + `HttpOnly` JWT) to focus engineering discipline on core financial transactions, concurrency, RBAC, and month-end locking.
 
 ## 1. Stakeholder Problem & Chosen Context
 เว็บหรือแอปจดบันทึกรายรับ-รายจ่ายทั่วไปมักมีแค่ฟอร์มกรอกข้อมูลธรรมดาที่ยอมให้คีย์รายจ่ายจนยอดเงินติดลบ เวลาจดผิดโฟลเดอร์ก็ต้องลบแล้วพิมพ์ใหม่ทั้งหมด เวลาเผลอกดลบรายการทิ้งก็กู้คืนไม่ได้ และไม่ช่วยคำนวณว่าจากงบที่เหลือในเดือนนี้ "วันนี้ยังใช้เงินได้อีกกี่บาท" อีกทั้งระบบที่ยอมให้ยกเลิกหรือกู้คืนรายการย้อนหลังข้ามเดือนอย่างไม่มีขอบเขตเวลา มักทำให้ตัวเลขทางบัญชีและสถิติย้อนหลังเกิดความคลาดเคลื่อน
@@ -48,8 +50,8 @@
 ## 5. Non-Functional Requirements (`NFR-01 .. NFR-05`)
 | ID | Category | Measurable Target | Verification Method | Planned Sprint |
 | :--- | :--- | :--- | :--- | :--- |
-| **NFR-01** | Security & RBAC | `100%` ของ Protected Endpoints ปฏิเสธคำขอที่ไม่มี Token (`401`) และคำขอที่ละเมิด Role/Ownership ด้วย `403` โดยไม่หลุดข้อมูลโฟลเดอร์ส่วนตัวของ `USER` | API Integration Tests (`TEST-02, 04, 11, 12`) | Sprint 1 |
-| **NFR-02** | Data Integrity & ACID | `0` Balance Drift: การบันทึกธุรกรรม, ย้ายโฟลเดอร์ (`Move`), ยกเลิก (`Cancel`), และกู้คืน (`Restore`) ปรับยอดภายใน ACID Transaction เดียวกัน (`DECIMAL(12,2)`) | Integration & Concurrency Tests (`TEST-05..10, 13..15`) | Sprint 1 / Lab 7 |
-| **NFR-03** | Credential Security | รหัสผ่าน Hash ด้วย `bcrypt` (cost >= 10) และส่ง Session JWT ผ่าน `HttpOnly; SameSite=Lax` Cookie เท่านั้น | DB Seed Check & Auth Test (`TEST-01`) | Sprint 1 |
-| **NFR-04** | Performance | API ดึงรายการเดินบัญชีและสรุปยอดแดชบอร์ดตอบสนอง `p95 < 300ms` สำหรับข้อมูล 1,000 รายการ | Automated API Benchmark | Sprint 3 |
-| **NFR-05** | Portability & Config | `0` hardcoded secrets ใน Git และพร้อมบรรจุลง Docker Container เพื่อขึ้น Google Cloud Run ใน Lab 5 | Secret Scan & Docker Build Check | Sprint 3 |
+| **NFR-01** | Security & RBAC | `100%` ของ Protected Endpoints ปฏิเสธคำขอที่ไม่มี Token (`401`) และคำขอที่ละเมิด Role/Ownership ด้วย `403` โดยไม่หลุดข้อมูลโฟลเดอร์ส่วนตัวของ `USER` (ทั้ง Edge Middleware และ Route Handler) | API & Middleware Integration Tests (`TEST-02, 04, 11, 12, 16..24, 32, 33`, `tests/s2-foundation.test.ts`) | Sprint 1–3 |
+| **NFR-02** | Data Integrity & ACID | `0` Balance Drift: การบันทึกธุรกรรม, ย้าย/ยกเลิก/กู้คืน, โอนข้ามโฟลเดอร์, หยอดกระปุกออมเงิน และ Batch Archive ปรับยอดภายใน ACID `prisma.$transaction` เดียวกัน (บังคับทศนิยมไม่เกิน 2 ตำแหน่งและ `.toFixed(2)` ทุก service boundary; แผน `Float -> DECIMAL(12,2)` บันทึกใน Change Log / Tech Debt) | Integration & Concurrency Tests (`TEST-05..10, 13..24, 31`) | Sprint 1–3 |
+| **NFR-03** | Credential Security | รหัสผ่านและ Folder PIN Hash ด้วย `bcrypt` (cost >= 10), ส่ง Session JWT ผ่าน `HttpOnly; SameSite=Lax` Cookie เท่านั้น และไม่คืน `pinHash` ใน JSON Response ใดๆ (`sanitizeWallet()`) | DB Seed Check, Auth & PIN Tests (`TEST-01, 22`, `tests/s2-foundation.test.ts`) | Sprint 1–2 |
+| **NFR-04** | Performance | API ดึงรายการเดินบัญชีและสรุปยอดแดชบอร์ดตอบสนอง `p95 < 300ms` สำหรับข้อมูล 1,000 รายการ | Automated API Benchmark (`TEST-30` — Planned by 12 Dec 2026) | Sprint 3 |
+| **NFR-05** | Portability & Config | `0` hardcoded secrets ใน Git/PDF, Production fail-fast seed (`POL-01`), และบรรจุลง Docker Container พร้อม WIF CI/CD ขึ้น Google Cloud Run (`sb1c2a258`) | Secret Scan, CI/Docker Build & Live Cloud Run Deploy (`Deploy demo` Run `46301993351`) | Lab 5 / Sprint 2–3 |
