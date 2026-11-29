@@ -1,4 +1,5 @@
 import { prisma } from '../lib/prisma';
+import { isWithin7Days } from '../lib/lifecycle-policy';
 
 export class TransactionServiceError extends Error {
   code: string;
@@ -367,6 +368,24 @@ export async function cancelTransaction(
       );
     }
 
+    // BR-06: Archived-Wallet Cancel Lock
+    if (txRecord.wallet.isArchived) {
+      throw new TransactionServiceError(
+        'Cannot cancel transactions in an archived wallet',
+        'WALLET_ARCHIVED',
+        400
+      );
+    }
+
+    // BR-05a: 7-Day Transaction Cancellation Cutoff Window Guard
+    if (!isWithin7Days(txRecord.transactionDate)) {
+      throw new TransactionServiceError(
+        'Transactions older than 7 days cannot be cancelled',
+        'CANCELLATION_WINDOW_EXPIRED',
+        422
+      );
+    }
+
     if (txRecord.type === 'EXPENSE') {
       await tx.wallet.update({
         where: { id: txRecord.walletId },
@@ -476,6 +495,15 @@ export async function restoreTransaction(userId: string, transactionId: string, 
         'Cannot restore transaction into an archived wallet',
         'WALLET_ARCHIVED',
         400
+      );
+    }
+
+    // BR-05b: 7-Day Trash Restore Cutoff Window Guard
+    if (txRecord.cancelledAt && !isWithin7Days(txRecord.cancelledAt)) {
+      throw new TransactionServiceError(
+        'Transactions cancelled more than 7 days ago cannot be restored',
+        'RESTORE_WINDOW_EXPIRED',
+        422
       );
     }
 
