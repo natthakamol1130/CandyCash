@@ -1,33 +1,55 @@
-# Part B2: Requirements-to-Feature-to-Sprint Traceability (`docs/traceability.md`)
+# Part D: Complete Requirements-to-Feature-to-Sprint-to-Verification Traceability Matrix (`docs/traceability.md`)
 
-| Requirement ID | Requirement Summary | Mapped Feature(s) | Target Sprint | Verification Reference (AC / Test ID) |
-| :--- | :--- | :--- | :--- | :--- |
-| **FR-01** | Login, Logout & Current-User Session Identity (`USER`/`ADMIN`) | `F-01` | Sprint 1 | `AC-01, AC-02` / `TEST-01, TEST-02` |
-| **FR-02** | Custom Expense Folders / Wallets & Double-Check Archive | `F-02` | Sprint 1 | `AC-03, AC-04` / `TEST-03, TEST-04` |
-| **FR-03** | Atomic Income & Expense Transaction Logging | `F-03` | Sprint 1 | `AC-05, AC-07` / `TEST-05, TEST-07` |
-| **FR-04** | Self-Service Double-Check Move & 7-Day Window Cancel Transaction | `F-04` | Sprint 1 / Lab 7 | `AC-08, AC-09, AC-13, AC-15` / `TEST-08, TEST-09, TEST-13, TEST-15` |
-| **FR-05** | Trash History & 7-Day Window Double-Check Restore | `F-05` | Sprint 1 / Lab 7 | `AC-10, AC-14` / `TEST-10, TEST-14` |
-| **FR-06** | Daily Safe-to-Spend, Search/Filter & Admin Catalog/Templates | `F-06` | Sprint 1 | `AC-11, AC-12` / `TEST-11, TEST-12` |
-| **FR-07** | Category Budget Envelopes & Over-Budget Guardrail | `F-07` | Sprint 2 | Sprint 2 Contract & Verification |
-| **FR-08** | Atomic Inter-Wallet Transfer | `F-08` | Sprint 2 | Sprint 2 Contract & Verification |
-| **FR-09** | Savings Goal Jars & Target Predictor | `F-09` | Sprint 2 | Sprint 2 Contract & Verification |
-| **FR-10** | Recurring Bills & Monthly Due Reminder | `F-10` | Sprint 3 | Sprint 3 Contract & Verification |
-| **FR-11** | Financial Analytics Dashboard & CSV Export | `F-11` | Sprint 3 | Sprint 3 Contract & Verification |
-| **FR-12** | Fiscal Month-End Closing Lock & Admin Unlock | `F-12` | Sprint 3 | Sprint 3 Contract & Verification |
-| **BR-01** | Amount > 0, Initial Balance >= 0 & Category Type Match | `F-02, F-03` | Sprint 1 | `AC-03, AC-07` / `TEST-03, TEST-07` |
-| **BR-02** | No Folder Overdraft & Atomic Concurrency Guard (`422`) | `F-03` | Sprint 1 | `AC-06` / `TEST-06` |
-| **BR-03** | Bidirectional Role & Personal Folder Privacy Isolation (`403`) | `F-01, F-02, F-06` | Sprint 1 | `AC-04, AC-11, AC-12` / `TEST-04, TEST-11, TEST-12` |
-| **BR-04** | Double-Check Move Transaction Two-Way Balance Sufficiency | `F-04` | Sprint 1 | `AC-08` / `TEST-08` |
-| **BR-05** | Double-Check Cancel & Trash Restore Balance Integrity | `F-04, F-05` | Sprint 1 | `AC-09, AC-10` / `TEST-09, TEST-10` |
-| **BR-05a** | 7-Day Cancellation Cutoff Window Guard (`422`) | `F-04` | Sprint 1 / Lab 7 | `AC-13` / `TEST-13` |
-| **BR-05b** | 7-Day Trash Restore Cutoff Window Guard (`422`) | `F-05` | Sprint 1 / Lab 7 | `AC-14` / `TEST-14` |
-| **BR-06** | Folder Archive Protection & Archived-Wallet Cancel Lock (`400`) | `F-02, F-04` | Sprint 1 / Lab 7 | `AC-03, AC-15` / `TEST-03, TEST-15` |
-| **BR-07** | Savings Allocation Separation & Distinct Transfer Rule | `F-08, F-09` | Sprint 2 | Sprint 2 Contract & Verification |
-| **BR-08** | Closed Fiscal Period Immutability | `F-12` | Sprint 3 | Sprint 3 Contract & Verification |
-| **BR-09** | Folder PIN Spending Lock Guard | `F-09` | Sprint 2 | Sprint 2 Contract & Verification |
-| **BR-10** | Multi-Select Folder Batch Archive & Double-Check Itemized Guard | `F-09` | Sprint 2 | Sprint 2 Contract & Verification |
-| **NFR-01** | 100% Backend RBAC & Privacy Enforcement | `F-01, F-02, F-06` | Sprint 1 | `AC-02, AC-04, AC-11, AC-12` / `TEST-02, 04, 11, 12` |
-| **NFR-02** | ACID Transaction & Race-Condition Safe Balance Update | `F-03, F-04, F-05` | Sprint 1 | `AC-05..AC-10, 13..15` / `TEST-05..TEST-10, TEST-13..TEST-15` |
-| **NFR-03** | `bcrypt` Password Hashing & `HttpOnly` Session Cookie | `F-01` | Sprint 1 | `AC-01` / `TEST-01` |
-| **NFR-04** | Dashboard & Ledger Query Latency `p95 < 300ms` | `F-11` | Sprint 3 | Sprint 3 Performance Check |
-| **NFR-05** | Environment Variable Config & Docker Readiness | `F-12` | Sprint 3 | Sprint 3 Deployment Check |
+**Product:** CandyCash — Smart Personal Money & Expense Logging System  
+**Deliverable:** CPE 334 Project Deliverable 2 — Part D (10 Points)  
+**Team:** `maimuu` (`@natthakamol1130` & `@Suprawi5227`)  
+**Verified Release Snapshot:** `v2.0.0-sprint2` (Git Tag on Commit `1d421bd8`, PR `#66`, CI Run `46301597978`, Deploy Run `46301993351`, **18 test files / 134/134 tests passing, 0 failed, 0 skipped** on PostgreSQL 16) + Sprint 3 Contract `v4.0` (`PR #67`, `5b19280`)
+
+> **Honest Reporting Policy (Deliverable 2 Section 3.4):** ทุกแถวระบุชัดเจนว่า **Implemented (`Yes`/`No`)** และ **Verified & Passed (`Yes`/`No`)** ตามผลรันจริง ห้ามระบุว่า "Done" สำหรับเทสต์ที่ยังไม่ได้รัน (`F-10`, `F-11`, `NFR-04` แสดงสถานะ `Planned` อย่างตรงไปตรงมา) และเมื่อ `F-12` (`#59`) ถูก merge & รันบน PostgreSQL 16 CI แล้ว จะอัปเดตแถว `FR-12` / `BR-08` เป็นเวอร์ชัน `v2.1.0-deliverable2-rc`
+
+---
+
+## 1. Complete 7-Column Traceability Matrix (`FR-01..12`, `BR-01..10`, `NFR-01..05`)
+
+| Requirement | Feature / Responsibility | Sprint | AC or NFR Verification | Planned Test | Actual File / Test or Measurement | Result & Version (`Impl` / `Verified`) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **FR-01** | `F-01` Auth & Role-Based Session Guard | Sprint 1 | `AC-01`, `AC-02` | `TEST-01`, `TEST-02` | `tests/f01-auth.test.ts`, `tests/s2-foundation.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v1.0.0-sprint1` → `v2.0.0-sprint2`) |
+| **FR-02** | `F-02` Custom Expense Folders & Archive Guard | Sprint 1 | `AC-03`, `AC-04` | `TEST-03`, `TEST-04` | `tests/f02-wallets.test.ts`, `tests/l6-dashboard-helpers.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v1.0.0-sprint1` → `v2.0.0-sprint2`) |
+| **FR-03** | `F-03` Atomic Income & Expense Logging | Sprint 1 | `AC-05`, `AC-06`, `AC-07` | `TEST-05`, `TEST-06`, `TEST-07` | `tests/f03-transactions.test.ts`, `tests/l6-uat-regressions.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v1.0.0-sprint1` → `v2.0.0-sprint2`) |
+| **FR-04** | `F-04` Double-Check Move & 7-Day Cancel | Sprint 1 / Lab 7 | `AC-08`, `AC-09`, `AC-13`, `AC-15` | `TEST-08`, `TEST-09`, `TEST-13`, `TEST-15` | `tests/f04-move-cancel.test.ts`, `tests/l7-lifecycle-policy.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v1.3.0-lab7` → `v2.0.0-sprint2`) |
+| **FR-05** | `F-05` Trash History & 7-Day Double-Check Restore | Sprint 1 / Lab 7 | `AC-10`, `AC-14` | `TEST-10`, `TEST-14` | `tests/f05-trash.test.ts`, `tests/l7-lifecycle-policy.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v1.3.0-lab7` → `v2.0.0-sprint2`) |
+| **FR-06** | `F-06` Daily Safe-to-Spend, Search & Admin Catalog (`POL-03/04`) | Sprint 1 | `AC-11`, `AC-12` | `TEST-11`, `TEST-12` | `tests/f06-safe-to-spend-admin.test.ts`, `tests/l6-uat-regressions.test.ts`, `tests/f07-envelopes.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v1.0.0-sprint1` → `v2.0.0-sprint2`) |
+| **FR-07** | `F-07` Category Budget Envelopes & Over-Budget Alert | Sprint 2 | `AC-16`, `AC-17` | `TEST-16`, `TEST-17` | `tests/f07-envelopes.test.ts`, `tests/f07-envelope-helpers.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, PR `#63`, `1d421bd`) |
+| **FR-08** | `F-08` Atomic Inter-Wallet Transfer | Sprint 2 | `AC-18`, `AC-19` | `TEST-18`, `TEST-19` | `tests/f08-transfer.test.ts`, `tests/f08-transfer-helpers.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, PR `#62`, `1d421bd`) |
+| **FR-09** | `F-09a` Savings Goal Jars & `F-09b` PIN Lock / Batch Archive | Sprint 2 | `AC-20`..`AC-24` | `TEST-20`..`TEST-24` | `tests/f09-savings-jars.test.ts`, `tests/f09-jar-predictor.test.ts`, `tests/f09-pin-batch-archive.test.ts`, `tests/f09-pin-batch-helpers.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, PR `#64`, `#65`, `1d421bd`) |
+| **FR-10** | `F-10` Recurring Bills & Monthly Due Reminder | Sprint 3 | `AC-25`, `AC-26`, `AC-27` | `TEST-25`, `TEST-26`, `TEST-27` | *Planned:* `tests/f10-recurring-bills.test.ts` (Contract `v4.0` PR `#67`) | **PLANNED** — `Impl: No \| Verified: No` (Target: 11 Dec 2026) |
+| **FR-11** | `F-11` Financial Analytics Dashboard & CSV Export | Sprint 3 | `AC-28`, `AC-29`, `AC-30` | `TEST-28`, `TEST-29`, `TEST-30` | *Planned:* `tests/f11-analytics-export.test.ts` (Contract `v4.0` PR `#67`) | **PLANNED** — `Impl: No \| Verified: No` (Target: 12 Dec 2026) |
+| **FR-12** | `F-12` Fiscal Month-End Lock & Admin Unlock | Sprint 3 | `AC-31`, `AC-32`, `AC-33` | `TEST-31`, `TEST-32`, `TEST-33` | *In Progress (`#59`):* `tests/f12-fiscal-lock.test.ts` (Contract `v4.0` PR `#67`) | **IN PROGRESS** — `Impl: Pending #59 \| Verified: Pending` (Target: `v2.1.0-deliverable2-rc`) |
+| **BR-01** | Monetary Precision (`>0`, `<=2dp`), Initial `>=0` & Category Type Match (`F-02, F-03, F-07..09`) | Sprint 1–2 | `AC-03`, `AC-07`, `AC-16`, `AC-18`, `AC-20` | `TEST-03, 07, 16, 18, 20` | `tests/f02-wallets.test.ts`, `tests/f03-transactions.test.ts`, `tests/f07-envelopes.test.ts`, `tests/f08-transfer.test.ts`, `tests/f09-savings-jars.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`) |
+| **BR-02** | Zero Folder Overdraft & Atomic Concurrency Guard (`422`) (`F-03, F-07, F-08, F-09a`) | Sprint 1–2 | `AC-06`, `AC-17`, `AC-18`, `AC-20` | `TEST-06, 17, 18, 20` | `tests/f03-transactions.test.ts`, `tests/f07-envelopes.test.ts`, `tests/f08-transfer.test.ts`, `tests/f09-savings-jars.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`) |
+| **BR-03** | Bidirectional Role & Strict Personal Privacy Isolation (`403`) (System-wide) | Sprint 1–3 | `AC-02, 04, 11, 12, 16, 18, 20, 22..24, 32, 33` | `TEST-02, 04, 11, 12, 16..24, 32, 33` | `tests/f01-auth.test.ts`, `tests/f06-safe-to-spend-admin.test.ts`, `tests/s2-foundation.test.ts`, `tests/f07..f09*.test.ts` | **PASS (S1–S2)** / `F-12` pending `#59` — `Impl: Yes (S1–S2) \| Verified: Yes (S1–S2)` (`v2.0.0-sprint2`) |
+| **BR-04** | Double-Check Move Two-Way Balance Sufficiency (`F-04`) | Sprint 1 | `AC-08` | `TEST-08` | `tests/f04-move-cancel.test.ts`, `tests/l6-dashboard-helpers.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`) |
+| **BR-05** | Double-Check Cancel & Trash Restore Integrity (`F-04, F-05`) | Sprint 1 | `AC-09`, `AC-10` | `TEST-09`, `TEST-10` | `tests/f04-move-cancel.test.ts`, `tests/f05-trash.test.ts`, `tests/l6-uat-regressions.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`) |
+| **BR-05a** | 7-Day Cancellation Cutoff Window Guard (`422`) (`F-04`) | Sprint 1 / Lab 7 | `AC-13` | `TEST-13` | `tests/l7-lifecycle-policy.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v1.3.0-lab7` → `v2.0.0-sprint2`) |
+| **BR-05b** | 7-Day Trash Restore Cutoff Window Guard (`422`) (`F-05`) | Sprint 1 / Lab 7 | `AC-14` | `TEST-14` | `tests/l7-lifecycle-policy.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v1.3.0-lab7` → `v2.0.0-sprint2`) |
+| **BR-06** | Folder Archive Protection & Archived-Wallet Cancel Lock (`400`) (`F-02, F-04, F-08, F-09`) | Sprint 1 / Lab 7 / S2 | `AC-03`, `AC-15`, `AC-18`, `AC-20`, `AC-22` | `TEST-03, 15, 18, 20, 22` | `tests/f02-wallets.test.ts`, `tests/l7-lifecycle-policy.test.ts`, `tests/f08-transfer.test.ts`, `tests/f09-*.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`) |
+| **BR-07** | Savings Allocation & Transfer Non-Expense Separation + Single-Leg Guard (`F-07, F-08, F-09a`) | Sprint 2 | `AC-16`, `AC-19`, `AC-21` | `TEST-16`, `TEST-19`, `TEST-21` | `tests/f07-envelopes.test.ts`, `tests/f08-transfer.test.ts`, `tests/f09-savings-jars.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, `1d421bd`) |
+| **BR-08** | Closed Fiscal Period Immutability (`422 PERIOD_CLOSED`) (`F-12` Cross-Feature) | Sprint 3 | `AC-31`, `AC-32`, `AC-33` | `TEST-31`, `TEST-32`, `TEST-33` | *In Progress (`#59`):* `tests/f12-fiscal-lock.test.ts` | **IN PROGRESS** — `Impl: Pending #59 \| Verified: Pending` (Target: `v2.1.0-deliverable2-rc`) |
+| **BR-09** | Folder PIN Spending Lock Guard (`403`) & Zero `pinHash` Leak (`F-09b, F-03, F-04, F-05, F-08, F-09a`) | Sprint 2 | `AC-22` | `TEST-22` | `tests/f09-pin-batch-archive.test.ts`, `tests/f09-pin-batch-helpers.test.ts`, `tests/s2-foundation.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, PR `#65`, `1d421bd`) |
+| **BR-10** | Multi-Select Batch Archive (All-or-Nothing) & Reversible Unarchive (`F-09b`) | Sprint 2 | `AC-23`, `AC-24` | `TEST-23`, `TEST-24` | `tests/f09-pin-batch-archive.test.ts`, `tests/f09-pin-batch-helpers.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, PR `#65`, `1d421bd`) |
+| **NFR-01** | 100% Backend RBAC & Middleware Perimeter (`401`/`403`) (System-wide) | Sprint 1–3 | `AC-02, 04, 11, 12, 16..24` | `TEST-02..24`, Middleware suite | `tests/s2-foundation.test.ts` (all 8 personal prefixes + `/api/admin/*`) + `tests/f01..f09*.test.ts` | **PASS (S1–S2)** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, `134/134` CI) |
+| **NFR-02** | ACID Transactions & Zero Balance Drift (System-wide) | Sprint 1–3 | `AC-05..10, 13..24` | Concurrency & ACID suites | `tests/f03-transactions.test.ts`, `tests/f04-move-cancel.test.ts`, `tests/f08-transfer.test.ts`, `tests/f09-*.test.ts` | **PASS (S1–S2)** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, PostgreSQL 16 CI) |
+| **NFR-03** | `bcrypt` Hashing (Passwords + PINs) & `HttpOnly` JWT Cookie (`F-01, F-09b`) | Sprint 1–2 | `AC-01`, `AC-22` | `TEST-01`, `TEST-22`, `sanitizeWallet` | `tests/f01-auth.test.ts`, `tests/f09-pin-batch-archive.test.ts`, `tests/s2-foundation.test.ts` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`) |
+| **NFR-04** | Query Latency `p95 < 300ms` at 1,000 Rows (`F-11` / Ledger) | Sprint 3 | `AC-30` | `TEST-30` (`scripts/benchmark-nfr04.ts`) | *Planned:* Composite DB index + 1,000-row PostgreSQL 16 benchmark | **PLANNED** — `Impl: No \| Verified: No` (Target: 12 Dec 2026) |
+| **NFR-05** | Zero Committed Secrets, Production Fail-Fast Seed & Cloud Run Portability (System-wide) | Lab 5 / S2–S3 | Deploy & Seed Audit (`POL-01`) | CI Docker Build + WIF Deploy + Smoke | `.github/workflows/ci-docker.yml`, `deploy.yml`, `prisma/seed.ts`, Deploy Run `46301993351` | **PASS** — `Impl: Yes \| Verified: Yes` (`v2.0.0-sprint2`, Cloud Run `sb1c2a258`) |
+
+---
+
+## 2. Explicit Coverage Gaps & Planned Final Verification (by 13 December 2026)
+
+| Uncovered Requirement / AC | Reason Still Uncovered at Checkpoint | Planned Verification Artifact & Target Date | Owner |
+| :--- | :--- | :--- | :--- |
+| **`FR-10` / `F-10` (`AC-25..AC-27`)** — Recurring Bills & Due Reminder | Allocated to post-exam Sprint 3 final increment per 6+3+3 roadmap; contract `v4.0` already merged (`PR #67`). | `tests/f10-recurring-bills.test.ts` (`TEST-25..27`) on PostgreSQL 16 CI + UI walkthrough; **11 Dec 2026** | `@Suprawi5227` |
+| **`FR-11` / `F-11` (`AC-28..AC-29`)** — Analytics Dashboard & CSV Export | Allocated to post-exam Sprint 3 final increment; contract `v4.0` merged (`PR #67`). | `tests/f11-analytics-export.test.ts` (`TEST-28..29`) verifying `BR-07`, UTF-8 BOM & CSV injection escape; **12 Dec 2026** | `@Suprawi5227` |
+| **`NFR-04` (`AC-30` / `TEST-30`)** — 1,000-Row Latency (`p95 < 300ms`) | Depends on `F-11` analytics endpoint and composite index migration. | `scripts/benchmark-nfr04.ts` against PostgreSQL 16 with 1,000 synthetic transactions; **12 Dec 2026** | `@natthakamol1130` |
+| **`FR-12` / `BR-08` (`AC-31..AC-33`)** — Fiscal Month-End Lock & Admin Unlock | Active Deliverable 2 Sprint 3 increment (`#59`) currently being implemented by `@natthakamol1130` following merged Contract `v4.0`. | `tests/f12-fiscal-lock.test.ts` (`TEST-31..33`) + cross-feature regression + Cloud Run live check in **`v2.1.0-deliverable2-rc`** | `@natthakamol1130` & `@Suprawi5227` |
