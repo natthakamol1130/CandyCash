@@ -49,6 +49,7 @@ import {
   OverBudgetConfirmModal,
   OverBudgetPromptDetails,
 } from '@/components/BudgetEnvelopesPanel';
+import { SavingsJarsPanel, SavingsJarItem } from '@/components/SavingsJarsPanel';
 import {
   CandyIcon,
   LollipopIcon,
@@ -235,6 +236,8 @@ export default function DashboardPage() {
   const [envelopes, setEnvelopes] = useState<BudgetEnvelopeItem[]>([]);
   const [envelopeMonth, setEnvelopeMonth] = useState('');
   const [overBudgetPrompt, setOverBudgetPrompt] = useState<OverBudgetPromptDetails | null>(null);
+  // F-09a Savings Goal Jars state
+  const [savingsJars, setSavingsJars] = useState<SavingsJarItem[]>([]);
 
   const handleTxTypeChange = (nextType: 'EXPENSE' | 'INCOME') => {
     setTxType(nextType);
@@ -354,6 +357,19 @@ export default function DashboardPage() {
     }
   }, []);
 
+  const fetchSavingsJars = useCallback(async () => {
+    try {
+      const res = await fetch('/api/savings-jars');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setSavingsJars(data.data.jars || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // POL-03: Resolve session role first so ADMIN sessions do not fire USER-only endpoints (removes console 403 noise while keeping backend 403 guard intact)
   useEffect(() => {
     let active = true;
@@ -368,7 +384,8 @@ export default function DashboardPage() {
             fetchTransactions(),
             fetchTrash(),
             fetchBudget(),
-            fetchEnvelopes()
+            fetchEnvelopes(),
+            fetchSavingsJars()
           );
         }
         await Promise.all(sharedTasks);
@@ -380,7 +397,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [fetchSession, fetchWallets, fetchTransactions, fetchCategories, fetchTrash, fetchBudget, fetchTemplates, fetchEnvelopes]);
+  }, [fetchSession, fetchWallets, fetchTransactions, fetchCategories, fetchTrash, fetchBudget, fetchTemplates, fetchEnvelopes, fetchSavingsJars]);
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -1279,6 +1296,23 @@ export default function DashboardPage() {
               categories={categories}
               formatCategoryName={formatCategoryName}
               onRefresh={fetchEnvelopes}
+            />
+
+            {/* Savings Goal Jars & Target Predictor (F-09a) */}
+            <SavingsJarsPanel
+              lang={lang}
+              jars={savingsJars}
+              wallets={wallets}
+              onRefreshJars={fetchSavingsJars}
+              onAllocationSuccess={async () => {
+                await Promise.all([
+                  fetchWallets(),
+                  fetchTransactions(),
+                  fetchBudget(),
+                  fetchEnvelopes(),
+                  fetchSavingsJars(),
+                ]);
+              }}
             />
 
             {/* Wallets Grid */}
