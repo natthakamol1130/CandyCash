@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { sanitizeWallet, sanitizeTransactionWithWallet } from '../lib/wallet-serializer';
+import { assertFiscalPeriodOpen } from '../lib/fiscal-policy';
 
 export class TransferServiceError extends Error {
   code: string;
@@ -104,6 +105,14 @@ export async function createInterWalletTransfer(userId: string, input: CreateTra
       400
     );
   }
+
+  // BR-08 (F-12): Closed Fiscal Period Immutability Guard
+  await assertFiscalPeriodOpen(
+    prisma,
+    userId,
+    finalDate,
+    (msg, code, status) => new TransferServiceError(msg, code, status)
+  );
 
   // BR-09: Folder PIN Spending Lock Guard on source wallet outflow
   if (fromWallet.isLocked) {

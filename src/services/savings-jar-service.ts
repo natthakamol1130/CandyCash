@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { sanitizeWallet } from '../lib/wallet-serializer';
+import { assertFiscalPeriodOpen } from '../lib/fiscal-policy';
 import {
   computeSavingsJarPredictor,
   SavingsJarPredictorMetrics,
@@ -293,6 +294,14 @@ export async function allocateToSavingsJar(
       400
     );
   }
+
+  // BR-08 (F-12): Closed Fiscal Period Immutability Guard
+  await assertFiscalPeriodOpen(
+    prisma,
+    userId,
+    finalDate,
+    (msg, code, status) => new SavingsJarServiceError(msg, code, status)
+  );
 
   // BR-09: Folder PIN Spending Lock Guard on source wallet
   if (wallet.isLocked) {
