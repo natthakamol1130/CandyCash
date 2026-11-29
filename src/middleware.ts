@@ -1,6 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifySessionToken } from '@/lib/auth';
 
+const PERSONAL_USER_API_PREFIXES = [
+  '/api/wallets',
+  '/api/transactions',
+  '/api/trash',
+  '/api/budget',
+  '/api/envelopes',
+  '/api/transfers',
+  '/api/savings-jars',
+  '/api/fiscal-periods',
+];
+
+function matchesRoutePrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -37,7 +52,7 @@ export async function middleware(req: NextRequest) {
     }
 
     // Role-Based Guard: restrict /api/admin/* to ADMIN only
-    if (pathname.startsWith('/api/admin') && session.role !== 'ADMIN') {
+    if (matchesRoutePrefix(pathname, '/api/admin') && session.role !== 'ADMIN') {
       return NextResponse.json(
         { success: false, error: 'Forbidden: Admin access required' },
         { status: 403 }
@@ -45,8 +60,9 @@ export async function middleware(req: NextRequest) {
     }
 
     // Bidirectional Role-Based Guard (BR-03): restrict personal financial routes to USER only
+    // Uses boundary-safe prefix matching so `/api/budget` does NOT collide with `/api/budget-templates`.
     if (
-      (pathname.startsWith('/api/wallets') || pathname.startsWith('/api/transactions')) &&
+      PERSONAL_USER_API_PREFIXES.some((prefix) => matchesRoutePrefix(pathname, prefix)) &&
       session.role !== 'USER'
     ) {
       return NextResponse.json(

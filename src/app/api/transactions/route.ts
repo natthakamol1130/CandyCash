@@ -50,7 +50,12 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof TransactionServiceError) {
       return NextResponse.json(
-        { success: false, error: err.message, code: err.code },
+        {
+          success: false,
+          error: err.message,
+          code: err.code,
+          ...(err.details ? { details: err.details } : {}),
+        },
         { status: err.status }
       );
     }

@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma';
 import { WalletType } from '../lib/types';
+import { sanitizeWallet } from '../lib/wallet-serializer';
 
 const ALLOWED_WALLET_TYPES: WalletType[] = ['CASH', 'BANK', 'EWALLET', 'POCKET'];
 
@@ -39,7 +40,7 @@ export async function listUserWallets(userId: string, includeArchived = false) {
     .reduce((sum, w) => sum + Number(w.balance), 0);
 
   return {
-    wallets,
+    wallets: wallets.map((w) => sanitizeWallet(w)),
     totalBalance: Number(totalBalance.toFixed(2)),
   };
 }
@@ -68,7 +69,7 @@ export async function createUserWallet(userId: string, input: CreateWalletInput)
     throw new ServiceError('Invalid wallet type', 400, 'INVALID_WALLET_TYPE');
   }
 
-  return prisma.wallet.create({
+  const created = await prisma.wallet.create({
     data: {
       ownerId: userId,
       name: trimmedName,
@@ -79,6 +80,8 @@ export async function createUserWallet(userId: string, input: CreateWalletInput)
       isArchived: false,
     },
   });
+
+  return sanitizeWallet(created);
 }
 
 /**
@@ -120,8 +123,10 @@ export async function archiveUserWallet(userId: string, walletId: string, confir
     throw new ServiceError('Forbidden: You do not own this wallet', 403, 'FORBIDDEN');
   }
 
-  return prisma.wallet.update({
+  const updated = await prisma.wallet.update({
     where: { id: walletId },
     data: { isArchived: true },
   });
+
+  return sanitizeWallet(updated);
 }
