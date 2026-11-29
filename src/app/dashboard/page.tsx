@@ -60,6 +60,12 @@ import {
 } from '@/lib/wallet-pin-helpers';
 import { SavingsJarsPanel, SavingsJarItem } from '@/components/SavingsJarsPanel';
 import {
+  UserFiscalPeriodPanel,
+  AdminUnlockRequestsCard,
+  FiscalPeriodItem,
+  AdminUnlockRequestItem,
+} from '@/components/FiscalPeriodPanel';
+import {
   CandyIcon,
   LollipopIcon,
   SparkleIcon,
@@ -247,6 +253,9 @@ export default function DashboardPage() {
   const [overBudgetPrompt, setOverBudgetPrompt] = useState<OverBudgetPromptDetails | null>(null);
   // F-09a Savings Goal Jars state
   const [savingsJars, setSavingsJars] = useState<SavingsJarItem[]>([]);
+  // F-12 Fiscal Period Lock & Admin Unlock states
+  const [fiscalPeriods, setFiscalPeriods] = useState<FiscalPeriodItem[]>([]);
+  const [adminUnlockRequests, setAdminUnlockRequests] = useState<AdminUnlockRequestItem[]>([]);
 
   // F-09b PIN Lock, Batch Archive, Archived Drawer & POL-06 Transaction Date states
   const [archivedWallets, setArchivedWallets] = useState<WalletItem[]>([]);
@@ -391,6 +400,32 @@ export default function DashboardPage() {
     }
   }, []);
 
+  const fetchFiscalPeriods = useCallback(async () => {
+    try {
+      const res = await fetch('/api/fiscal-periods');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setFiscalPeriods(data.data.periods || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const fetchAdminUnlockRequests = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/fiscal-periods/requests');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setAdminUnlockRequests(data.data.requests || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // POL-03: Resolve session role first so ADMIN sessions do not fire USER-only endpoints (removes console 403 noise while keeping backend 403 guard intact)
   useEffect(() => {
     let active = true;
@@ -406,8 +441,11 @@ export default function DashboardPage() {
             fetchTrash(),
             fetchBudget(),
             fetchEnvelopes(),
-            fetchSavingsJars()
+            fetchSavingsJars(),
+            fetchFiscalPeriods()
           );
+        } else if (session.role === 'ADMIN') {
+          sharedTasks.push(fetchAdminUnlockRequests());
         }
         await Promise.all(sharedTasks);
       } finally {
@@ -418,7 +456,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [fetchSession, fetchWallets, fetchTransactions, fetchCategories, fetchTrash, fetchBudget, fetchTemplates, fetchEnvelopes, fetchSavingsJars]);
+  }, [fetchSession, fetchWallets, fetchTransactions, fetchCategories, fetchTrash, fetchBudget, fetchTemplates, fetchEnvelopes, fetchSavingsJars, fetchFiscalPeriods, fetchAdminUnlockRequests]);
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -1130,6 +1168,17 @@ export default function DashboardPage() {
                 </div>
               </section>
             </div>
+
+            {/* Fiscal Period Unlock Requests Queue (F-12 / BR-03 Privacy-Safe) */}
+            <AdminUnlockRequestsCard
+              lang={lang}
+              requests={adminUnlockRequests}
+              onRefresh={fetchAdminUnlockRequests}
+              onToast={(msg) => {
+                setAdminToast(msg);
+                setTimeout(() => setAdminToast(''), 3000);
+              }}
+            />
           </div>
         ) : (
           <>
@@ -1338,6 +1387,13 @@ export default function DashboardPage() {
                   fetchSavingsJars(),
                 ]);
               }}
+            />
+
+            {/* Fiscal Month-End Closing Lock & Unlock Request (F-12 / BR-08) */}
+            <UserFiscalPeriodPanel
+              lang={lang}
+              periods={fiscalPeriods}
+              onRefresh={fetchFiscalPeriods}
             />
 
             {/* Wallets Grid */}
