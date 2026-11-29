@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma';
 import { isWithin7Days } from '../lib/lifecycle-policy';
 import { isSingleLegProtectedType } from '../lib/dashboard-helpers';
 import { sanitizeTransactionWithWallet } from '../lib/wallet-serializer';
+import { assertFiscalPeriodOpen } from '../lib/fiscal-policy';
 import { checkCategoryOverBudget } from './envelope-service';
 
 async function assertWalletPinIfLocked(
@@ -119,6 +120,14 @@ export async function createTransaction(userId: string, input: CreateTransaction
   }
 
   const finalDate = transactionDate ? new Date(transactionDate) : new Date();
+
+  // BR-08 (F-12): Closed Fiscal Period Immutability Guard
+  await assertFiscalPeriodOpen(
+    prisma,
+    userId,
+    finalDate,
+    (msg, code, status) => new TransactionServiceError(msg, code, status)
+  );
 
   // BR-09: Folder PIN Spending Lock Guard on EXPENSE outflows (INCOME inflows remain permitted)
   if (type === 'EXPENSE') {
@@ -351,6 +360,14 @@ export async function moveTransaction(
       );
     }
 
+    // BR-08 (F-12): Reject moving a transaction dated within a closed fiscal period
+    await assertFiscalPeriodOpen(
+      tx,
+      userId,
+      txRecord.transactionDate,
+      (msg, code, status) => new TransactionServiceError(msg, code, status)
+    );
+
     if (txRecord.type === 'EXPENSE') {
       // BR-09: Moving an EXPENSE into a PIN-locked target wallet requires a valid PIN
       await assertWalletPinIfLocked(targetWallet, pin);
@@ -462,6 +479,14 @@ export async function cancelTransaction(
         400
       );
     }
+
+    // BR-08 (F-12): Reject cancelling a transaction dated within a closed fiscal period
+    await assertFiscalPeriodOpen(
+      tx,
+      userId,
+      txRecord.transactionDate,
+      (msg, code, status) => new TransactionServiceError(msg, code, status)
+    );
 
     // BR-05a: 7-Day Transaction Cancellation Cutoff Window Guard
     if (!isWithin7Days(txRecord.transactionDate)) {
@@ -599,6 +624,14 @@ export async function restoreTransaction(
         400
       );
     }
+
+    // BR-08 (F-12): Reject restoring a transaction dated within a closed fiscal period
+    await assertFiscalPeriodOpen(
+      tx,
+      userId,
+      txRecord.transactionDate,
+      (msg, code, status) => new TransactionServiceError(msg, code, status)
+    );
 
     // BR-05b: 7-Day Trash Restore Cutoff Window Guard
     if (txRecord.cancelledAt && !isWithin7Days(txRecord.cancelledAt)) {
