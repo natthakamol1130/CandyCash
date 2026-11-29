@@ -1,15 +1,15 @@
 # Part C: System-Level Software Design Specification — CandyCash (`docs/system-sds.md`)
 
 ## 1. Architecture and Selected Stack
-- **UI Layer:** Next.js (App Router + React + TypeScript) + Tailwind CSS
-- **API / Application Layer:** Node.js + TypeScript REST API (`Route Handlers / Controllers` -> `Domain Services` -> `Prisma ORM`)
+- **UI Layer:** Next.js (App Router + React + TypeScript) + Tailwind CSS + Context Providers (Language & Notifications)
+- **API / Application Layer:** Node.js + TypeScript REST API (`Route Handlers / Controllers` -> `Domain Services` -> `Lifecycle Policy Validator` -> `Prisma ORM`)
 - **Database Layer:** PostgreSQL with ACID transactions (`prisma.$transaction`) and `DECIMAL(12,2)` monetary columns
 
 ```mermaid
 flowchart LR
     subgraph Client["UI Layer (Next.js React + Tailwind CSS)"]
         UI_Auth["Login & Session Context"]
-        UI_User["User Folder, Transaction Form, Double-Check Modal & Trash UI"]
+        UI_User["User Folder, Transaction Form, Double-Check Modal, Lifecycle Badge & Trash UI"]
         UI_Admin["Admin Category & Budget Template Console"]
     end
 
@@ -17,6 +17,7 @@ flowchart LR
         AuthMW["Auth & Bidirectional RBAC Guard"]
         WalletSvc["Personal Folder & Safe-to-Spend Service"]
         LedgerSvc["Atomic Ledger, Double-Check Move/Cancel & Restore Service"]
+        LifecyclePolicy["Lifecycle Policy Guard (7-Day Cutoff & Archive Lock)"]
         AdminSvc["Admin Category & Budget Template Service"]
     end
 
@@ -29,6 +30,7 @@ flowchart LR
     UI_Admin --> AuthMW
     AuthMW --> WalletSvc
     AuthMW --> LedgerSvc
+    LedgerSvc --> LifecyclePolicy
     AuthMW --> AdminSvc
     WalletSvc --> DB
     LedgerSvc --> DB
@@ -103,5 +105,44 @@ erDiagram
 | `GET /api/wallets/:id/transactions` | `401` | `200 OK` | `403 Forbidden` | `403 Forbidden` |
 | `POST /api/transactions` (Log Income/Expense) | `401` | `201 Created` | `403 Forbidden` | `403 Forbidden` |
 | `POST /api/transactions/:id/move` (Double-Check Move) | `401` | `200 OK` (`confirmed: true`) | `403 Forbidden` | `403 Forbidden` |
-| `POST /api/transactions/:id/cancel` (Double-Check Cancel) | `401` | `200 OK` (`confirmed: true`) | `403 Forbidden` | `403 Forbidden` |
-| `POST /api/transactions/:id/restore` (Double-Check Restore) | `401` | `200 OK` (`confirmed: true`) | `403 Forbidden` | `403 Forbidden` |
+| `POST /api/transactions/:id/cancel` (Double-Check Cancel) | `401` | `200 OK` (<= 7 days & active) / `422 CANCELLATION_WINDOW_EXPIRED` (> 7 days) / `400 WALLET_ARCHIVED` | `403 Forbidden` | `403 Forbidden` |
+| `POST /api/transactions/:id/restore` (Double-Check Restore) | `401` | `200 OK` (<= 7 days & balance ok) / `422 RESTORE_WINDOW_EXPIRED` (> 7 days) | `403 Forbidden` | `403 Forbidden` |
+
+## 4. Lifecycle Policy Sequence Flow (Contract v2.1)
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Authenticated USER
+    participant API as Route Handler (/cancel or /restore)
+    participant Auth as Auth & RBAC Guard
+    participant Svc as TransactionService
+    participant Policy as LifecyclePolicy Validator
+    participant DB as PostgreSQL (Prisma ACID)
+
+    User->>API: POST /api/transactions/:id/cancel { confirmed: true }
+    API->>Auth: Verify JWT & extract userId
+    Auth-->>API: Valid session (userId)
+    API->>Svc: cancelTransaction(txId, userId, confirmed)
+    Svc->>DB: Fetch tx with wallet
+    DB-->>Svc: Transaction & Wallet record
+
+    alt Ownership mismatch
+        Svc-->>API: Throw 403 Forbidden
+        API-->>User: 403 Forbidden
+    else Wallet is archived (BR-06)
+        Svc->>Policy: checkCancelAllowed(tx, wallet)
+        Policy-->>Svc: Reject: WALLET_ARCHIVED
+        Svc-->>API: Throw 400 Bad Request
+        API-->>User: 400 WALLET_ARCHIVED
+    else Age > 7 days (168 hours) (BR-05a)
+        Svc->>Policy: checkCancelAllowed(tx, wallet)
+        Policy-->>Svc: Reject: CANCELLATION_WINDOW_EXPIRED
+        Svc-->>API: Throw 422 Unprocessable Entity
+        API-->>User: 422 CANCELLATION_WINDOW_EXPIRED
+    else Age <= 7 days and Wallet active
+        Svc->>DB: prisma.$transaction (Refund balance + Status CANCELED + canceledAt = now)
+        DB-->>Svc: Success
+        Svc-->>API: Updated Transaction & Wallet
+        API-->>User: 200 OK { success: true }
+    end
+```

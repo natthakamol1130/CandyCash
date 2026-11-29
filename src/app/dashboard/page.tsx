@@ -33,6 +33,7 @@ import {
   parseTemplateBudget,
   formatBilingualLabel,
 } from '@/lib/dashboard-helpers';
+import { isWithin7Days } from '@/lib/lifecycle-policy';
 import {
   CandyIcon,
   LollipopIcon,
@@ -75,7 +76,8 @@ interface TransactionItem {
   amount: number;
   note: string | null;
   transactionDate: string;
-  wallet?: { name: string; color: string };
+  cancelledAt?: string | null;
+  wallet?: { name: string; color: string; isArchived?: boolean };
   category?: { name: string } | null;
 }
 
@@ -1177,9 +1179,20 @@ export default function DashboardPage() {
                               <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                                 {formatBilingualLabel(tx.note, lang) || formatCategoryName(tx.category?.name) || (tx.type === 'INCOME' ? t.incomeBadge : t.expenseBadge)}
                               </p>
-                              <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">
-                                {formatBilingualLabel(tx.wallet?.name, lang)} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
-                              </p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">
+                                  {formatBilingualLabel(tx.wallet?.name, lang)} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
+                                </p>
+                                {isWithin7Days(tx.transactionDate) ? (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/50">
+                                    {t.cancelEligibleBadge}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200/50">
+                                    {t.cancelExpiredBadge}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                           <div className="flex items-center gap-3">
@@ -1240,9 +1253,20 @@ export default function DashboardPage() {
                             <p className="text-sm font-semibold text-slate-600 dark:text-slate-400 line-through">
                               {formatBilingualLabel(tx.note, lang) || formatCategoryName(tx.category?.name) || (tx.type === 'INCOME' ? t.incomeBadge : t.expenseBadge)}
                             </p>
-                            <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">
-                              {formatBilingualLabel(tx.wallet?.name, lang)} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
-                            </p>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">
+                                {formatBilingualLabel(tx.wallet?.name, lang)} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
+                              </p>
+                              {isWithin7Days(tx.cancelledAt) ? (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/50">
+                                  {t.restoreEligibleBadge}
+                                </span>
+                              ) : (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200/50">
+                                  {t.restoreExpiredBadge}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-3">
@@ -1606,13 +1630,16 @@ export default function DashboardPage() {
         );
       })()}
 
-      {/* Double-Check Cancel Transaction Modal (F-04 / BR-05) */}
+      {/* Double-Check Cancel Transaction Modal (F-04 / BR-05 / BR-05a / BR-06) */}
       {cancelTarget && (() => {
         const sourceW = wallets.find((w) => w.id === cancelTarget.walletId);
         const cancelPreview = sourceW
           ? computeCancelPreview(sourceW.balance, cancelTarget.amount, cancelTarget.type)
           : null;
         const isCancelOverdraft = cancelPreview?.isOverdraft ?? false;
+        const isCutoffExpired = !isWithin7Days(cancelTarget.transactionDate);
+        const isWalletArchived = Boolean(sourceW?.isArchived);
+        const isCancelBlocked = isCancelOverdraft || isCutoffExpired || isWalletArchived;
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
@@ -1638,6 +1665,12 @@ export default function DashboardPage() {
                   {isCancelOverdraft && (
                     <p className="font-semibold text-rose-600 dark:text-rose-400 pt-1">{t.cancelOverdraftWarning}</p>
                   )}
+                  {isCutoffExpired && (
+                    <p className="font-semibold text-rose-600 dark:text-rose-400 pt-1">{t.cancelWindowExpired}</p>
+                  )}
+                  {isWalletArchived && (
+                    <p className="font-semibold text-rose-600 dark:text-rose-400 pt-1">{t.walletArchivedCancelWarning}</p>
+                  )}
                 </div>
               )}
               <div className="flex justify-end gap-2 pt-2">
@@ -1653,7 +1686,7 @@ export default function DashboardPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={submitting || isCancelOverdraft}
+                  disabled={submitting || isCancelOverdraft || isCutoffExpired || isWalletArchived}
                   onClick={handleConfirmCancel}
                   className="rounded-2xl bg-rose-500 dark:bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-600 dark:hover:bg-rose-700 disabled:opacity-50 shadow-sm shadow-rose-200 dark:shadow-none"
                 >
@@ -1719,6 +1752,8 @@ export default function DashboardPage() {
         const isOverdraftState = Boolean(
           sourceW && restoreTarget.type === 'EXPENSE' && sourceW.balance < restoreTarget.amount
         );
+        const isRestoreExpired = Boolean(restoreTarget.cancelledAt && !isWithin7Days(restoreTarget.cancelledAt));
+        const isRestoreBlocked = isOverdraftState || isRestoreExpired;
 
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
@@ -1750,6 +1785,9 @@ export default function DashboardPage() {
                   {isOverdraftState && (
                     <p className="font-semibold text-rose-600 dark:text-rose-400">{t.restoreOverdraftWarning}</p>
                   )}
+                  {isRestoreExpired && (
+                    <p className="font-semibold text-rose-600 dark:text-rose-400">{t.restoreWindowExpired}</p>
+                  )}
                 </div>
               )}
               <div className="flex justify-end gap-2 pt-2">
@@ -1765,7 +1803,7 @@ export default function DashboardPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={submitting || isOverdraftState}
+                  disabled={submitting || isOverdraftState || isRestoreExpired}
                   onClick={handleConfirmRestore}
                   className="rounded-2xl bg-teal-400 dark:bg-teal-500 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-500 dark:hover:bg-teal-600 disabled:opacity-50 shadow-sm shadow-teal-200 dark:shadow-none"
                 >
