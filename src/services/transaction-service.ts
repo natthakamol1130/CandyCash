@@ -1,6 +1,7 @@
 import { prisma } from '../lib/prisma';
 import { isWithin7Days } from '../lib/lifecycle-policy';
 import { sanitizeTransactionWithWallet } from '../lib/wallet-serializer';
+import { checkCategoryOverBudget } from './envelope-service';
 
 export class TransactionServiceError extends Error {
   code: string;
@@ -28,6 +29,7 @@ export interface CreateTransactionInput {
   amount: number;
   note?: string | null;
   transactionDate?: Date | string;
+  overBudgetConfirmed?: boolean;
 }
 
 export interface TransactionFilterInput {
@@ -40,7 +42,7 @@ export interface TransactionFilterInput {
 }
 
 export async function createTransaction(userId: string, input: CreateTransactionInput) {
-  const { walletId, categoryId, type, amount, note, transactionDate } = input;
+  const { walletId, categoryId, type, amount, note, transactionDate, overBudgetConfirmed } = input;
 
   // Validation: Amount must be positive number
   if (typeof amount !== 'number' || isNaN(amount) || amount <= 0) {
@@ -93,6 +95,28 @@ export async function createTransaction(userId: string, input: CreateTransaction
   }
 
   const finalDate = transactionDate ? new Date(transactionDate) : new Date();
+
+  // BR-02 Overdraft Pre-Check: always enforce hard stop before over-budget confirmation (AC-17)
+  if (type === 'EXPENSE' && wallet.balance < amount) {
+    throw new TransactionServiceError(
+      'Insufficient balance in wallet',
+      'INSUFFICIENT_BALANCE',
+      422
+    );
+  }
+
+  // F-07 Double-Check Over-Budget Guardrail (AC-17): prompt user when category monthly limit is exceeded
+  if (type === 'EXPENSE' && categoryId && overBudgetConfirmed !== true) {
+    const overBudgetDetails = await checkCategoryOverBudget(userId, categoryId, amount, finalDate);
+    if (overBudgetDetails) {
+      throw new TransactionServiceError(
+        'This expense exceeds your monthly budget envelope for this category. Confirm to proceed.',
+        'OVER_BUDGET_CONFIRMATION_REQUIRED',
+        409,
+        { ...overBudgetDetails }
+      );
+    }
+  }
 
   // BR-02: Interactive Transaction preventing Race Condition & Overdraft
   return await prisma.$transaction(async (tx) => {
