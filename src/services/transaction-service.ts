@@ -1,8 +1,30 @@
+import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { isWithin7Days } from '../lib/lifecycle-policy';
 import { isSingleLegProtectedType } from '../lib/dashboard-helpers';
 import { sanitizeTransactionWithWallet } from '../lib/wallet-serializer';
 import { checkCategoryOverBudget } from './envelope-service';
+
+async function assertWalletPinIfLocked(
+  wallet: { isLocked?: boolean | null; pinHash?: string | null },
+  pin?: string
+) {
+  if (!wallet.isLocked) return;
+  if (!pin || typeof pin !== 'string' || pin.trim().length === 0) {
+    throw new TransactionServiceError(
+      'Folder is PIN-locked. Please provide a valid PIN to continue.',
+      'FOLDER_LOCKED_PIN_REQUIRED',
+      403
+    );
+  }
+  if (!wallet.pinHash || !(await bcrypt.compare(pin, wallet.pinHash))) {
+    throw new TransactionServiceError(
+      'Invalid folder PIN provided',
+      'INVALID_WALLET_PIN',
+      403
+    );
+  }
+}
 
 export class TransactionServiceError extends Error {
   code: string;
@@ -31,6 +53,7 @@ export interface CreateTransactionInput {
   note?: string | null;
   transactionDate?: Date | string;
   overBudgetConfirmed?: boolean;
+  pin?: string;
 }
 
 export interface TransactionFilterInput {
@@ -43,7 +66,7 @@ export interface TransactionFilterInput {
 }
 
 export async function createTransaction(userId: string, input: CreateTransactionInput) {
-  const { walletId, categoryId, type, amount, note, transactionDate, overBudgetConfirmed } = input;
+  const { walletId, categoryId, type, amount, note, transactionDate, overBudgetConfirmed, pin } = input;
 
   // Validation: Amount must be positive number
   if (typeof amount !== 'number' || isNaN(amount) || amount <= 0) {
@@ -96,6 +119,11 @@ export async function createTransaction(userId: string, input: CreateTransaction
   }
 
   const finalDate = transactionDate ? new Date(transactionDate) : new Date();
+
+  // BR-09: Folder PIN Spending Lock Guard on EXPENSE outflows (INCOME inflows remain permitted)
+  if (type === 'EXPENSE') {
+    await assertWalletPinIfLocked(wallet, pin);
+  }
 
   // BR-02 Overdraft Pre-Check: always enforce hard stop before over-budget confirmation (AC-17)
   if (type === 'EXPENSE' && wallet.balance < amount) {
@@ -245,7 +273,8 @@ export async function moveTransaction(
   userId: string,
   transactionId: string,
   targetWalletId: string,
-  confirmed?: boolean
+  confirmed?: boolean,
+  pin?: string
 ) {
   if (confirmed !== true) {
     throw new TransactionServiceError(
@@ -323,6 +352,9 @@ export async function moveTransaction(
     }
 
     if (txRecord.type === 'EXPENSE') {
+      // BR-09: Moving an EXPENSE into a PIN-locked target wallet requires a valid PIN
+      await assertWalletPinIfLocked(targetWallet, pin);
+
       // Target wallet B must have >= amount to absorb the expense
       const deductTarget = await tx.wallet.updateMany({
         where: { id: targetWalletId, balance: { gte: txRecord.amount } },
@@ -515,7 +547,12 @@ export async function listTrashTransactions(userId: string) {
   };
 }
 
-export async function restoreTransaction(userId: string, transactionId: string, confirmed?: boolean) {
+export async function restoreTransaction(
+  userId: string,
+  transactionId: string,
+  confirmed?: boolean,
+  pin?: string
+) {
   if (!confirmed) {
     throw new TransactionServiceError(
       'Confirmation required to restore transaction',
@@ -573,6 +610,9 @@ export async function restoreTransaction(userId: string, transactionId: string, 
     }
 
     if (txRecord.type === 'EXPENSE') {
+      // BR-09: Restoring an EXPENSE into a PIN-locked wallet requires a valid PIN
+      await assertWalletPinIfLocked(txRecord.wallet, pin);
+
       // Re-deduct balance with overdraft protection (BR-05)
       const deductWallet = await tx.wallet.updateMany({
         where: { id: txRecord.walletId, balance: { gte: txRecord.amount } },

@@ -11,7 +11,12 @@ export async function POST(
 
   try {
     const body = await req.json().catch(() => ({}));
-    const restored = await restoreTransaction(auth.session.userId, params.id, body.confirmed);
+    const restored = await restoreTransaction(
+      auth.session.userId,
+      params.id,
+      body.confirmed,
+      body.pin
+    );
     return NextResponse.json({ success: true, data: restored });
   } catch (err) {
     if (err instanceof TransactionServiceError) {
