@@ -32,7 +32,10 @@ import {
   computeCancelPreview,
   parseTemplateBudget,
   formatBilingualLabel,
+  isSingleLegProtectedType,
+  formatTransferAmountSign,
 } from '@/lib/dashboard-helpers';
+import TransferModal from '@/components/TransferModal';
 import { isWithin7Days } from '@/lib/lifecycle-policy';
 import {
   CandyIcon,
@@ -60,6 +63,8 @@ interface WalletItem {
   icon: string;
   balance: number;
   isArchived: boolean;
+  isLocked?: boolean;
+  hasPin?: boolean;
 }
 
 interface CategoryItem {
@@ -72,12 +77,14 @@ interface CategoryItem {
 interface TransactionItem {
   id: string;
   walletId: string;
-  type: 'INCOME' | 'EXPENSE';
+  targetWalletId?: string | null;
+  type: 'INCOME' | 'EXPENSE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'SAVINGS_ALLOCATION';
   amount: number;
   note: string | null;
   transactionDate: string;
   cancelledAt?: string | null;
   wallet?: { name: string; color: string; isArchived?: boolean };
+  targetWallet?: { name: string; color: string; isArchived?: boolean } | null;
   category?: { name: string } | null;
 }
 
@@ -166,6 +173,7 @@ export default function DashboardPage() {
   // Modals
   const [showCreateWallet, setShowCreateWallet] = useState(false);
   const [showCreateTx, setShowCreateTx] = useState(false);
+  const [showTransferModal, setShowTransferModal] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<WalletItem | null>(null);
   const [moveTarget, setMoveTarget] = useState<TransactionItem | null>(null);
   const [moveTargetWalletId, setMoveTargetWalletId] = useState('');
@@ -195,7 +203,9 @@ export default function DashboardPage() {
   const [budgetInput, setBudgetInput] = useState('10000');
   const [budgetSaved, setBudgetSaved] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterType, setFilterType] = useState<'ALL' | 'INCOME' | 'EXPENSE'>('ALL');
+  const [filterType, setFilterType] = useState<
+    'ALL' | 'INCOME' | 'EXPENSE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'SAVINGS_ALLOCATION'
+  >('ALL');
   const [filterWalletId, setFilterWalletId] = useState('');
 
   // Admin forms
@@ -1029,11 +1039,24 @@ export default function DashboardPage() {
 
             {/* Wallets Grid */}
             <section>
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
                 <h2 className="text-lg font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                   <FolderOpen className="w-5 h-5 text-pink-400" />
                   {t.yourFolders} ({wallets.length})
                 </h2>
+                {wallets.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setShowTransferModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-2xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 px-3.5 py-2 text-xs font-semibold text-teal-700 dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/50 transition shadow-sm"
+                  >
+                    <ArrowLeftRight className="w-3.5 h-3.5" />
+                    {lang === 'th' ? 'โอนข้ามโฟลเดอร์' : 'Transfer'}
+                  </button>
+                )}
               </div>
 
               {wallets.length === 0 ? (
@@ -1132,12 +1155,25 @@ export default function DashboardPage() {
                     </div>
                     <select
                       value={filterType}
-                      onChange={(e) => setFilterType(e.target.value as 'ALL' | 'INCOME' | 'EXPENSE')}
+                      onChange={(e) =>
+                        setFilterType(
+                          e.target.value as
+                            | 'ALL'
+                            | 'INCOME'
+                            | 'EXPENSE'
+                            | 'TRANSFER_OUT'
+                            | 'TRANSFER_IN'
+                            | 'SAVINGS_ALLOCATION'
+                        )
+                      }
                       className="rounded-2xl border border-pink-200/80 dark:border-slate-700 bg-white/90 dark:bg-slate-800/90 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none font-normal"
                     >
                       <option value="ALL">{t.allTypes}</option>
                       <option value="INCOME">{t.incomeType}</option>
                       <option value="EXPENSE">{t.expenseType}</option>
+                      <option value="TRANSFER_OUT">{lang === 'th' ? 'โอนออก (TRANSFER_OUT)' : 'Transfer Out'}</option>
+                      <option value="TRANSFER_IN">{lang === 'th' ? 'โอนเข้า (TRANSFER_IN)' : 'Transfer In'}</option>
+                      <option value="SAVINGS_ALLOCATION">{lang === 'th' ? 'หยอดกระปุก (SAVINGS)' : 'Savings Allocation'}</option>
                     </select>
                     <select
                       value={filterWalletId}
@@ -1159,17 +1195,47 @@ export default function DashboardPage() {
                     </div>
                   ) : (
                     <div className="rounded-3xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-pink-100/80 dark:border-slate-800 shadow-md shadow-pink-500/5 divide-y divide-pink-50/80 dark:divide-slate-800/80 overflow-hidden">
-                      {filteredTransactions.slice(0, 15).map((tx) => (
+                      {filteredTransactions.slice(0, 15).map((tx) => {
+                        const isProtectedLeg = isSingleLegProtectedType(tx.type);
+                        const isTransfer = tx.type === 'TRANSFER_OUT' || tx.type === 'TRANSFER_IN';
+                        const isSavings = tx.type === 'SAVINGS_ALLOCATION';
+                        const sign = formatTransferAmountSign(tx.type);
+                        const typeLabel =
+                          tx.type === 'INCOME'
+                            ? t.incomeBadge
+                            : tx.type === 'EXPENSE'
+                            ? t.expenseBadge
+                            : tx.type === 'TRANSFER_OUT'
+                            ? lang === 'th'
+                              ? 'โอนออก'
+                              : 'Transfer Out'
+                            : tx.type === 'TRANSFER_IN'
+                            ? lang === 'th'
+                              ? 'โอนเข้า'
+                              : 'Transfer In'
+                            : lang === 'th'
+                            ? 'ออมเข้ากระปุก'
+                            : 'Savings';
+
+                        return (
                         <div key={tx.id} className="p-4 flex items-center justify-between hover:bg-pink-50/30 dark:hover:bg-slate-800/40 transition">
                           <div className="flex items-center gap-3">
                             <div
                               className={`w-10 h-10 rounded-2xl flex items-center justify-center shadow-sm ${
-                                tx.type === 'INCOME'
+                                isTransfer
+                                  ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-600 dark:text-sky-400 border border-sky-200/50 dark:border-sky-800/40'
+                                  : isSavings
+                                  ? 'bg-violet-50 dark:bg-violet-950/40 text-violet-600 dark:text-violet-400 border border-violet-200/50 dark:border-violet-800/40'
+                                  : tx.type === 'INCOME'
                                   ? 'bg-teal-50 dark:bg-teal-950/40 text-teal-600 dark:text-teal-400 border border-teal-200/50 dark:border-teal-800/40'
                                   : 'bg-pink-50 dark:bg-pink-950/40 text-pink-600 dark:text-pink-400 border border-pink-200/50 dark:border-pink-800/40'
                               }`}
                             >
-                              {tx.type === 'INCOME' ? (
+                              {isTransfer ? (
+                                <ArrowLeftRight className="w-5 h-5" />
+                              ) : isSavings ? (
+                                <PiggyBank className="w-5 h-5" />
+                              ) : tx.type === 'INCOME' ? (
                                 <ArrowDownLeft className="w-5 h-5" />
                               ) : (
                                 <ArrowUpRight className="w-5 h-5" />
@@ -1177,13 +1243,21 @@ export default function DashboardPage() {
                             </div>
                             <div>
                               <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                                {formatBilingualLabel(tx.note, lang) || formatCategoryName(tx.category?.name) || (tx.type === 'INCOME' ? t.incomeBadge : t.expenseBadge)}
+                                {formatBilingualLabel(tx.note, lang) || formatCategoryName(tx.category?.name) || typeLabel}
                               </p>
-                              <div className="flex items-center gap-2 mt-0.5">
+                              <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                                 <p className="text-xs text-slate-400 dark:text-slate-500 font-normal">
-                                  {formatBilingualLabel(tx.wallet?.name, lang)} • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
+                                  {formatBilingualLabel(tx.wallet?.name, lang)}
+                                  {isTransfer && tx.targetWallet?.name
+                                    ? ` ${tx.type === 'TRANSFER_OUT' ? '->' : '<-'} ${formatBilingualLabel(tx.targetWallet.name, lang)}`
+                                    : ''}{' '}
+                                  • {new Date(tx.transactionDate).toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-US')}
                                 </p>
-                                {isWithin7Days(tx.transactionDate) ? (
+                                {isProtectedLeg ? (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/60">
+                                    {typeLabel}
+                                  </span>
+                                ) : isWithin7Days(tx.transactionDate) ? (
                                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/50">
                                     {t.cancelEligibleBadge}
                                   </span>
@@ -1199,40 +1273,49 @@ export default function DashboardPage() {
                             <div className="text-right">
                               <p
                                 className={`text-sm font-bold ${
-                                  tx.type === 'INCOME' ? 'text-teal-600 dark:text-teal-400' : 'text-pink-600 dark:text-pink-400'
+                                  isTransfer
+                                    ? 'text-sky-600 dark:text-sky-400'
+                                    : isSavings
+                                    ? 'text-violet-600 dark:text-violet-400'
+                                    : tx.type === 'INCOME'
+                                    ? 'text-teal-600 dark:text-teal-400'
+                                    : 'text-pink-600 dark:text-pink-400'
                                 }`}
                               >
-                                {tx.type === 'INCOME' ? '+' : '-'}฿
+                                {sign}฿
                                 {Number(tx.amount).toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
                               </p>
                               <span className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">{t.successBadge}</span>
                             </div>
-                            <div className="flex items-center gap-1">
-                              {wallets.length > 1 && (
+                            {!isProtectedLeg && (
+                              <div className="flex items-center gap-1">
+                                {wallets.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openMoveModal(tx)}
+                                    title={t.moveModalTitle}
+                                    className="p-2 rounded-xl text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition"
+                                  >
+                                    <ArrowLeftRight className="w-4 h-4" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() => openMoveModal(tx)}
-                                  title={t.moveModalTitle}
-                                  className="p-2 rounded-xl text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition"
+                                  onClick={() => {
+                                    setError('');
+                                    setCancelTarget(tx);
+                                  }}
+                                  title={t.cancelModalTitle}
+                                  className="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
                                 >
-                                  <ArrowLeftRight className="w-4 h-4" />
+                                  <Trash2 className="w-4 h-4" />
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setError('');
-                                  setCancelTarget(tx);
-                                }}
-                                title={t.cancelModalTitle}
-                                className="p-2 rounded-xl text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
+                              </div>
+                            )}
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1541,8 +1624,19 @@ export default function DashboardPage() {
         </div>
       )}
 
+      {/* Inter-Wallet Transfer Modal (F-08 / BR-07) */}
+      <TransferModal
+        open={showTransferModal}
+        wallets={wallets}
+        lang={lang}
+        onClose={() => setShowTransferModal(false)}
+        onSuccess={async () => {
+          await Promise.all([fetchWallets(), fetchTransactions(), fetchBudget()]);
+        }}
+      />
+
       {/* Double-Check Move Transaction Modal (F-04 / BR-04) */}
-      {moveTarget && (() => {
+      {moveTarget && (moveTarget.type === 'INCOME' || moveTarget.type === 'EXPENSE') && (() => {
         const sourceW = wallets.find((w) => w.id === moveTarget.walletId);
         const targetW = wallets.find((w) => w.id === moveTargetWalletId);
         const movePreview =
@@ -1630,15 +1724,15 @@ export default function DashboardPage() {
         );
       })()}
 
-      {/* Double-Check Cancel Transaction Modal (F-04 / BR-05 / BR-05a / BR-06) */}
-      {cancelTarget && (() => {
+      {/* Double-Check Cancel Transaction Modal (F-04 / BR-05 / BR-05a / BR-06 / POL-02) */}
+      {cancelTarget && (cancelTarget.type === 'INCOME' || cancelTarget.type === 'EXPENSE') && (() => {
         const sourceW = wallets.find((w) => w.id === cancelTarget.walletId);
         const cancelPreview = sourceW
           ? computeCancelPreview(sourceW.balance, cancelTarget.amount, cancelTarget.type)
           : null;
         const isCancelOverdraft = cancelPreview?.isOverdraft ?? false;
         const isCutoffExpired = !isWithin7Days(cancelTarget.transactionDate);
-        const isWalletArchived = Boolean(sourceW?.isArchived);
+        const isWalletArchived = Boolean(cancelTarget.wallet?.isArchived || sourceW?.isArchived);
         const isCancelBlocked = isCancelOverdraft || isCutoffExpired || isWalletArchived;
 
         return (

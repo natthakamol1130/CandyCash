@@ -1,5 +1,6 @@
 import { prisma } from '../lib/prisma';
 import { isWithin7Days } from '../lib/lifecycle-policy';
+import { isSingleLegProtectedType } from '../lib/dashboard-helpers';
 import { sanitizeTransactionWithWallet } from '../lib/wallet-serializer';
 
 export class TransactionServiceError extends Error {
@@ -33,7 +34,7 @@ export interface CreateTransactionInput {
 export interface TransactionFilterInput {
   walletId?: string;
   categoryId?: string;
-  type?: 'INCOME' | 'EXPENSE';
+  type?: 'INCOME' | 'EXPENSE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'SAVINGS_ALLOCATION';
   search?: string;
   startDate?: string;
   endDate?: string;
@@ -181,6 +182,7 @@ export async function listUserTransactions(userId: string, filters: TransactionF
     include: {
       category: true,
       wallet: true,
+      targetWallet: true,
     },
   });
 
@@ -252,6 +254,15 @@ export async function moveTransaction(
         'Cannot move a canceled transaction',
         'INVALID_TRANSACTION_STATE',
         409
+      );
+    }
+
+    // AC-19 / BR-07: Prevent single-leg mutation on paired transfer or savings allocation entries
+    if (isSingleLegProtectedType(txRecord.type)) {
+      throw new TransactionServiceError(
+        'Transfer and savings allocation records cannot be moved as a single leg',
+        'TRANSFER_OPERATION_NOT_ALLOWED',
+        400
       );
     }
 
@@ -378,6 +389,15 @@ export async function cancelTransaction(
       );
     }
 
+    // AC-19 / BR-07: Prevent single-leg cancellation on paired transfer or savings allocation entries
+    if (isSingleLegProtectedType(txRecord.type)) {
+      throw new TransactionServiceError(
+        'Transfer and savings allocation records cannot be cancelled as a single leg',
+        'TRANSFER_OPERATION_NOT_ALLOWED',
+        400
+      );
+    }
+
     // BR-06: Archived-Wallet Cancel Lock
     if (txRecord.wallet.isArchived) {
       throw new TransactionServiceError(
@@ -498,6 +518,15 @@ export async function restoreTransaction(userId: string, transactionId: string, 
       throw new TransactionServiceError(
         'Transaction is not in cancelled state',
         'TRANSACTION_NOT_CANCELLED',
+        400
+      );
+    }
+
+    // AC-19 / BR-07: Prevent single-leg restoration on paired transfer or savings allocation entries
+    if (isSingleLegProtectedType(txRecord.type)) {
+      throw new TransactionServiceError(
+        'Transfer and savings allocation records cannot be restored as a single leg',
+        'TRANSFER_OPERATION_NOT_ALLOWED',
         400
       );
     }

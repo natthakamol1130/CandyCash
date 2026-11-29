@@ -15,7 +15,16 @@ export async function GET(req: NextRequest) {
   const categoryId = url.searchParams.get('categoryId') || undefined;
   const search = url.searchParams.get('search') || undefined;
   const typeParam = url.searchParams.get('type');
-  const type = typeParam === 'INCOME' || typeParam === 'EXPENSE' ? typeParam : undefined;
+  const allowedTypes = [
+    'INCOME',
+    'EXPENSE',
+    'TRANSFER_OUT',
+    'TRANSFER_IN',
+    'SAVINGS_ALLOCATION',
+  ] as const;
+  const type = allowedTypes.includes(typeParam as (typeof allowedTypes)[number])
+    ? (typeParam as (typeof allowedTypes)[number])
+    : undefined;
   const startDate = url.searchParams.get('startDate') || undefined;
   const endDate = url.searchParams.get('endDate') || undefined;
 
