@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
       note: body.note,
       transactionDate: body.transactionDate,
       overBudgetConfirmed: body.overBudgetConfirmed === true,
+      pin: body.pin,
     });
 
     return NextResponse.json({ success: true, data: transaction }, { status: 201 });

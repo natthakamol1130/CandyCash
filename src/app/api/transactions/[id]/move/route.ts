@@ -15,7 +15,8 @@ export async function POST(
       auth.session.userId,
       params.id,
       body.targetWalletId,
-      body.confirmed
+      body.confirmed,
+      body.pin
     );
     return NextResponse.json({ success: true, data: updated });
   } catch (err) {
