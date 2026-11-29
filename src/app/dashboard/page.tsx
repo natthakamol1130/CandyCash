@@ -38,6 +38,18 @@ import {
 import TransferModal from '@/components/TransferModal';
 import { isWithin7Days } from '@/lib/lifecycle-policy';
 import {
+  CORE_SYSTEM_CATEGORY_IDS,
+  CORE_BUDGET_TEMPLATE_IDS,
+  parseTemplateRules,
+  validateTemplateRatios,
+} from '@/lib/envelope-helpers';
+import {
+  BudgetEnvelopesPanel,
+  BudgetEnvelopeItem,
+  OverBudgetConfirmModal,
+  OverBudgetPromptDetails,
+} from '@/components/BudgetEnvelopesPanel';
+import {
   CandyIcon,
   LollipopIcon,
   SparkleIcon,
@@ -208,12 +220,21 @@ export default function DashboardPage() {
   >('ALL');
   const [filterWalletId, setFilterWalletId] = useState('');
 
-  // Admin forms
+  // Admin forms (POL-04: custom ratios & toast feedback)
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<'EXPENSE' | 'INCOME'>('EXPENSE');
   const [newTplName, setNewTplName] = useState('');
   const [newTplDesc, setNewTplDesc] = useState('');
   const [newTplBudget, setNewTplBudget] = useState('12000');
+  const [newTplNeeds, setNewTplNeeds] = useState('50');
+  const [newTplWants, setNewTplWants] = useState('30');
+  const [newTplSavings, setNewTplSavings] = useState('20');
+  const [adminToast, setAdminToast] = useState('');
+
+  // F-07 Category Budget Envelopes & Over-Budget Double-Check states
+  const [envelopes, setEnvelopes] = useState<BudgetEnvelopeItem[]>([]);
+  const [envelopeMonth, setEnvelopeMonth] = useState('');
+  const [overBudgetPrompt, setOverBudgetPrompt] = useState<OverBudgetPromptDetails | null>(null);
 
   const handleTxTypeChange = (nextType: 'EXPENSE' | 'INCOME') => {
     setTxType(nextType);
@@ -221,17 +242,19 @@ export default function DashboardPage() {
     setError('');
   };
 
-  const fetchSession = useCallback(async () => {
+  const fetchSession = useCallback(async (): Promise<UserSession | null> => {
     try {
       const res = await fetch('/api/auth/me');
       if (!res.ok) {
         router.push('/login');
-        return;
+        return null;
       }
       const data = await res.json();
       setUser(data.user);
+      return data.user as UserSession;
     } catch {
       router.push('/login');
+      return null;
     }
   }, [router]);
 
@@ -317,17 +340,47 @@ export default function DashboardPage() {
     }
   }, []);
 
+  const fetchEnvelopes = useCallback(async () => {
+    try {
+      const res = await fetch('/api/envelopes');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setEnvelopes(data.data.envelopes || []);
+        setEnvelopeMonth(data.data.month || '');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // POL-03: Resolve session role first so ADMIN sessions do not fire USER-only endpoints (removes console 403 noise while keeping backend 403 guard intact)
   useEffect(() => {
-    Promise.all([
-      fetchSession(),
-      fetchWallets(),
-      fetchTransactions(),
-      fetchCategories(),
-      fetchTrash(),
-      fetchBudget(),
-      fetchTemplates(),
-    ]).finally(() => setLoading(false));
-  }, [fetchSession, fetchWallets, fetchTransactions, fetchCategories, fetchTrash, fetchBudget, fetchTemplates]);
+    let active = true;
+    const loadDashboard = async () => {
+      try {
+        const session = await fetchSession();
+        if (!active || !session) return;
+        const sharedTasks: Promise<unknown>[] = [fetchCategories(), fetchTemplates()];
+        if (session.role === 'USER') {
+          sharedTasks.push(
+            fetchWallets(),
+            fetchTransactions(),
+            fetchTrash(),
+            fetchBudget(),
+            fetchEnvelopes()
+          );
+        }
+        await Promise.all(sharedTasks);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadDashboard();
+    return () => {
+      active = false;
+    };
+  }, [fetchSession, fetchWallets, fetchTransactions, fetchCategories, fetchTrash, fetchBudget, fetchTemplates, fetchEnvelopes]);
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -368,8 +421,7 @@ export default function DashboardPage() {
     }
   };
 
-  const handleCreateTransaction = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitTransaction = async (overBudgetConfirmed = false) => {
     setSubmitting(true);
     setError('');
 
@@ -383,24 +435,36 @@ export default function DashboardPage() {
           type: txType,
           amount: parseFloat(txAmount),
           note: txNote,
+          ...(overBudgetConfirmed ? { overBudgetConfirmed: true } : {}),
         }),
       });
 
       const data = await res.json();
+      if (res.status === 409 && data.code === 'OVER_BUDGET_CONFIRMATION_REQUIRED' && data.details) {
+        setOverBudgetPrompt(data.details as OverBudgetPromptDetails);
+        return;
+      }
+
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to record transaction');
       }
 
+      setOverBudgetPrompt(null);
       setShowCreateTx(false);
       setTxCategoryId('');
       setTxAmount('');
       setTxNote('');
-      await Promise.all([fetchWallets(), fetchTransactions(), fetchBudget()]);
+      await Promise.all([fetchWallets(), fetchTransactions(), fetchBudget(), fetchEnvelopes()]);
     } catch (err: any) {
       setError(err.message);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleCreateTransaction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitTransaction(false);
   };
 
   const handleConfirmArchive = async () => {
@@ -482,7 +546,7 @@ export default function DashboardPage() {
       }
 
       setCancelTarget(null);
-      await Promise.all([fetchWallets(), fetchTransactions(), fetchTrash(), fetchBudget()]);
+      await Promise.all([fetchWallets(), fetchTransactions(), fetchTrash(), fetchBudget(), fetchEnvelopes()]);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -508,7 +572,7 @@ export default function DashboardPage() {
       }
 
       setRestoreTarget(null);
-      await Promise.all([fetchWallets(), fetchTransactions(), fetchTrash(), fetchBudget()]);
+      await Promise.all([fetchWallets(), fetchTransactions(), fetchTrash(), fetchBudget(), fetchEnvelopes()]);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -552,6 +616,25 @@ export default function DashboardPage() {
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to create category');
       setNewCatName('');
       await fetchCategories();
+      setAdminToast(t.categoryCreatedToast);
+      setTimeout(() => setAdminToast(''), 3000);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteSystemCategory = async (categoryId: string) => {
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/categories/${categoryId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to delete category');
+      await fetchCategories();
+      setAdminToast(t.categoryDeletedToast);
+      setTimeout(() => setAdminToast(''), 3000);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -564,6 +647,13 @@ export default function DashboardPage() {
     setSubmitting(true);
     setError('');
     try {
+      const needs = Number(newTplNeeds);
+      const wants = Number(newTplWants);
+      const savings = Number(newTplSavings);
+      if (!validateTemplateRatios(needs, wants, savings)) {
+        throw new Error(t.ratioSumError);
+      }
+
       const res = await fetch('/api/budget-templates', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -571,9 +661,9 @@ export default function DashboardPage() {
           name: newTplName,
           description: newTplDesc,
           rulesJson: JSON.stringify({
-            needs: 50,
-            wants: 30,
-            savings: 20,
+            needs,
+            wants,
+            savings,
             recommendedMonthlyBudget: Number(newTplBudget) || 10000,
           }),
         }),
@@ -582,7 +672,29 @@ export default function DashboardPage() {
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to create template');
       setNewTplName('');
       setNewTplDesc('');
+      setNewTplNeeds('50');
+      setNewTplWants('30');
+      setNewTplSavings('20');
       await fetchTemplates();
+      setAdminToast(t.templateCreatedToast);
+      setTimeout(() => setAdminToast(''), 3000);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteBudgetTemplate = async (templateId: string) => {
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await fetch(`/api/budget-templates/${templateId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to delete template');
+      await fetchTemplates();
+      setAdminToast(t.templateDeletedToast);
+      setTimeout(() => setAdminToast(''), 3000);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -756,6 +868,16 @@ export default function DashboardPage() {
               </div>
             </div>
 
+            {adminToast && (
+              <div
+                role="status"
+                className="inline-flex items-center gap-2 rounded-2xl bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 px-4 py-2.5 text-xs font-semibold text-teal-700 dark:text-teal-300 shadow-sm"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{adminToast}</span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {/* System Categories Manager */}
               <section className="rounded-3xl bg-white/95 dark:bg-slate-900/90 backdrop-blur-md p-6 border border-pink-100 dark:border-slate-800 shadow-sm space-y-4 transition-colors">
@@ -789,20 +911,41 @@ export default function DashboardPage() {
                   </button>
                 </form>
                 <div className="divide-y divide-pink-50 dark:divide-slate-800 max-h-64 overflow-y-auto">
-                  {categories.map((cat) => (
-                    <div key={cat.id} className="py-2 flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-700 dark:text-slate-200">{formatCategoryName(cat.name)}</span>
-                      <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          cat.type === 'INCOME'
-                            ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800'
-                            : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800'
-                        }`}
-                      >
-                        {cat.type === 'INCOME' ? t.incomeBadge : t.expenseBadge}
-                      </span>
-                    </div>
-                  ))}
+                  {categories.map((cat) => {
+                    const isCore = CORE_SYSTEM_CATEGORY_IDS.has(cat.id);
+                    return (
+                      <div key={cat.id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                            {formatCategoryName(cat.name)}
+                          </span>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800">
+                            {t.activeBadge}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              cat.type === 'INCOME'
+                                ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800'
+                                : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800'
+                            }`}
+                          >
+                            {cat.type === 'INCOME' ? t.incomeBadge : t.expenseBadge}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={submitting || isCore}
+                            onClick={() => handleDeleteSystemCategory(cat.id)}
+                            title={isCore ? t.coreProtectedTooltip : t.delete}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-30 disabled:cursor-not-allowed transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
 
@@ -821,6 +964,50 @@ export default function DashboardPage() {
                     placeholder={t.templateNamePlaceholder}
                     className="w-full rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 px-3 py-2 text-xs focus:border-pink-400 dark:focus:border-pink-500 focus:outline-none"
                   />
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+                        {t.ratioNeedsLabel}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        required
+                        value={newTplNeeds}
+                        onChange={(e) => setNewTplNeeds(e.target.value)}
+                        className="w-full rounded-xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-2.5 py-1.5 text-xs focus:border-pink-400 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+                        {t.ratioWantsLabel}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        required
+                        value={newTplWants}
+                        onChange={(e) => setNewTplWants(e.target.value)}
+                        className="w-full rounded-xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-2.5 py-1.5 text-xs focus:border-pink-400 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">
+                        {t.ratioSavingsLabel}
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        required
+                        value={newTplSavings}
+                        onChange={(e) => setNewTplSavings(e.target.value)}
+                        className="w-full rounded-xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 text-slate-800 dark:text-slate-100 px-2.5 py-1.5 text-xs focus:border-pink-400 focus:outline-none"
+                      />
+                    </div>
+                  </div>
                   <div className="flex gap-2">
                     <input
                       type="text"
@@ -849,19 +1036,52 @@ export default function DashboardPage() {
                 <div className="divide-y divide-pink-50 dark:divide-slate-800 max-h-64 overflow-y-auto">
                   {templates.map((tpl) => {
                     const recBudget = parseTemplateBudget(tpl.rulesJson);
+                    const parsedRules = parseTemplateRules(tpl.rulesJson);
+                    const isCoreTpl = CORE_BUDGET_TEMPLATE_IDS.has(tpl.id);
+                    const ratioLabel =
+                      parsedRules.needs !== null &&
+                      parsedRules.wants !== null &&
+                      parsedRules.savings !== null
+                        ? `${parsedRules.needs}/${parsedRules.wants}/${parsedRules.savings}`
+                        : null;
                     return (
-                      <div key={tpl.id} className="py-2.5 text-xs flex items-start justify-between gap-3">
+                      <div key={tpl.id} className="py-2.5 text-xs flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-800 dark:text-slate-100">{formatTemplateName(tpl.name)}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="font-semibold text-slate-800 dark:text-slate-100">
+                              {formatBilingualLabel(formatTemplateName(tpl.name), lang)}
+                            </p>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800">
+                              {t.activeBadge}
+                            </span>
+                            {ratioLabel && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-pink-50 dark:bg-pink-950/40 text-pink-700 dark:text-pink-300 border border-pink-200/60 dark:border-pink-800">
+                                {ratioLabel}
+                              </span>
+                            )}
+                          </div>
                           {tpl.description && (
-                            <p className="text-[11px] text-slate-400 dark:text-slate-400 mt-0.5">{tpl.description}</p>
+                            <p className="text-[11px] text-slate-400 dark:text-slate-400 mt-0.5">
+                              {formatBilingualLabel(tpl.description, lang)}
+                            </p>
                           )}
                         </div>
-                        {recBudget !== null && (
-                          <span className="shrink-0 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800">
-                            {t.recommendedBudgetLabel} ฿{recBudget.toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {recBudget !== null && (
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/50 text-teal-700 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800">
+                              {t.recommendedBudgetLabel} ฿{recBudget.toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            disabled={submitting || isCoreTpl}
+                            onClick={() => handleDeleteBudgetTemplate(tpl.id)}
+                            title={isCoreTpl ? t.coreProtectedTooltip : t.delete}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-30 disabled:cursor-not-allowed transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -988,11 +1208,25 @@ export default function DashboardPage() {
                           className="w-full rounded-2xl border border-pink-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 focus:border-pink-400 dark:focus:border-teal-400 focus:outline-none shadow-sm cursor-pointer hover:border-pink-300 dark:hover:border-slate-600 transition"
                         >
                           <option value="">{t.useTemplateOption}</option>
-                          {templates.map((tplItem) => (
-                            <option key={tplItem.id} value={tplItem.id}>
-                              {formatTemplateName(tplItem.name)}
-                            </option>
-                          ))}
+                          {templates.map((tplItem) => {
+                            const rec = parseTemplateBudget(tplItem.rulesJson);
+                            const rules = parseTemplateRules(tplItem.rulesJson);
+                            const ratioSuffix =
+                              rules.needs !== null && rules.wants !== null && rules.savings !== null
+                                ? ` [${rules.needs}/${rules.wants}/${rules.savings}]`
+                                : '';
+                            const budgetSuffix =
+                              rec !== null
+                                ? ` — ฿${rec.toLocaleString(lang === 'th' ? 'th-TH' : 'en-US')}`
+                                : '';
+                            return (
+                              <option key={tplItem.id} value={tplItem.id}>
+                                {formatBilingualLabel(formatTemplateName(tplItem.name), lang)}
+                                {ratioSuffix}
+                                {budgetSuffix}
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
                     )}
@@ -1036,6 +1270,16 @@ export default function DashboardPage() {
                 </div>
               </section>
             )}
+
+            {/* Category Budget Envelopes (F-07) */}
+            <BudgetEnvelopesPanel
+              lang={lang}
+              month={envelopeMonth}
+              envelopes={envelopes}
+              categories={categories}
+              formatCategoryName={formatCategoryName}
+              onRefresh={fetchEnvelopes}
+            />
 
             {/* Wallets Grid */}
             <section>
@@ -1510,6 +1754,22 @@ export default function DashboardPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {/* F-07 Over-Budget Double-Check Alert Modal */}
+      {overBudgetPrompt && (
+        <OverBudgetConfirmModal
+          lang={lang}
+          details={overBudgetPrompt}
+          submitting={submitting}
+          error={error}
+          formatCategoryName={formatCategoryName}
+          onCancel={() => {
+            setOverBudgetPrompt(null);
+            setError('');
+          }}
+          onConfirm={() => submitTransaction(true)}
+        />
       )}
 
       {/* Create Wallet Modal (F-02) */}

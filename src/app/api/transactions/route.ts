@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
       amount: parseFloat(body.amount),
       note: body.note,
       transactionDate: body.transactionDate,
+      overBudgetConfirmed: body.overBudgetConfirmed === true,
     });
 
     return NextResponse.json({ success: true, data: transaction }, { status: 201 });
