@@ -2,7 +2,13 @@ export type UserRole = 'USER' | 'ADMIN';
 
 export type WalletType = 'CASH' | 'BANK' | 'EWALLET' | 'POCKET';
 
-export type TransactionType = 'INCOME' | 'EXPENSE' | 'TRANSFER';
+export type TransactionType =
+  | 'INCOME'
+  | 'EXPENSE'
+  | 'TRANSFER_OUT'
+  | 'TRANSFER_IN'
+  | 'SAVINGS_ALLOCATION'
+  | 'TRANSFER';
 
 export interface AuthSession {
   userId: string;
@@ -16,4 +22,5 @@ export interface ApiResponse<T = any> {
   data?: T;
   error?: string;
   code?: string;
+  details?: Record<string, unknown>;
 }

@@ -1,15 +1,23 @@
 import { prisma } from '../lib/prisma';
 import { isWithin7Days } from '../lib/lifecycle-policy';
+import { sanitizeTransactionWithWallet } from '../lib/wallet-serializer';
 
 export class TransactionServiceError extends Error {
   code: string;
   status: number;
+  details?: Record<string, unknown>;
 
-  constructor(message: string, code: string, status: number) {
+  constructor(
+    message: string,
+    code: string,
+    status: number,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = 'TransactionServiceError';
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -137,7 +145,7 @@ export async function createTransaction(userId: string, input: CreateTransaction
     });
 
     return {
-      ...createdTransaction,
+      ...sanitizeTransactionWithWallet(createdTransaction),
       walletBalanceAfter: updatedWallet?.balance ?? 0,
     };
   });
@@ -195,7 +203,7 @@ export async function listUserTransactions(userId: string, filters: TransactionF
     .reduce((sum, t) => sum + t.amount, 0);
 
   return {
-    transactions,
+    transactions: transactions.map((t) => sanitizeTransactionWithWallet(t)),
     totalCount: transactions.length,
     totalIncome,
     totalExpense,
@@ -321,11 +329,13 @@ export async function moveTransaction(
       });
     }
 
-    return tx.transaction.update({
+    const moved = await tx.transaction.update({
       where: { id: transactionId },
       data: { walletId: targetWalletId },
       include: { category: true, wallet: true },
     });
+
+    return sanitizeTransactionWithWallet(moved);
   });
 }
 
@@ -422,10 +432,12 @@ export async function cancelTransaction(
       );
     }
 
-    return tx.transaction.findUnique({
+    const canceledRecord = await tx.transaction.findUnique({
       where: { id: transactionId },
       include: { category: true, wallet: true },
     });
+
+    return sanitizeTransactionWithWallet(canceledRecord);
   });
 }
 
@@ -452,7 +464,7 @@ export async function listTrashTransactions(userId: string) {
     .reduce((sum, t) => sum + t.amount, 0);
 
   return {
-    trashItems,
+    trashItems: trashItems.map((t) => sanitizeTransactionWithWallet(t)),
     totalCount: trashItems.length,
     totalCancelledIncome,
     totalCancelledExpense,
@@ -543,7 +555,7 @@ export async function restoreTransaction(userId: string, transactionId: string, 
     });
 
     return {
-      ...updated,
+      ...sanitizeTransactionWithWallet(updated),
       walletBalanceAfter: updatedWallet?.balance ?? 0,
     };
   });
