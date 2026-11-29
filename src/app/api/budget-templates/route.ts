@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession, requireAnySession } from '@/lib/request-auth';
 import { prisma } from '@/lib/prisma';
+import { validateTemplateRatios } from '@/lib/envelope-helpers';
 
 export async function GET(req: NextRequest) {
   const auth = await requireAnySession(req);
@@ -29,6 +30,39 @@ export async function POST(req: NextRequest) {
     if (!name) {
       return NextResponse.json(
         { success: false, error: 'Template name is required', code: 'INVALID_TEMPLATE_NAME' },
+        { status: 400 }
+      );
+    }
+
+    // POL-04: Validate custom ratios when all three percentage fields are provided
+    try {
+      const parsedRules = JSON.parse(rulesJson);
+      if (
+        parsedRules &&
+        parsedRules.needs !== undefined &&
+        parsedRules.wants !== undefined &&
+        parsedRules.savings !== undefined
+      ) {
+        if (
+          !validateTemplateRatios(
+            Number(parsedRules.needs),
+            Number(parsedRules.wants),
+            Number(parsedRules.savings)
+          )
+        ) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Budget template ratios (needs + wants + savings) must each be 0-100 and sum to 100%',
+              code: 'INVALID_TEMPLATE_RATIOS',
+            },
+            { status: 400 }
+          );
+        }
+      }
+    } catch {
+      return NextResponse.json(
+        { success: false, error: 'Invalid template rules JSON', code: 'INVALID_TEMPLATE_RATIOS' },
         { status: 400 }
       );
     }

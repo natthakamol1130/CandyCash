@@ -15,6 +15,51 @@ export interface CancelPreviewResult {
   isOverdraft: boolean;
 }
 
+export interface TransferPreviewResult {
+  sourceAfter: number;
+  targetAfter: number;
+  isOverdraft: boolean;
+}
+
+const SINGLE_LEG_PROTECTED_TYPES = new Set([
+  'TRANSFER_OUT',
+  'TRANSFER_IN',
+  'SAVINGS_ALLOCATION',
+]);
+
+/**
+ * Computes projected source and target wallet balances before an inter-wallet transfer (F-08 / BR-02).
+ */
+export function computeTransferPreview(
+  sourceBalance: number,
+  targetBalance: number,
+  amount: number
+): TransferPreviewResult {
+  const safeAmount = Number.isFinite(amount) && amount > 0 ? amount : 0;
+  const sourceAfter = Number((sourceBalance - safeAmount).toFixed(2));
+  const targetAfter = Number((targetBalance + safeAmount).toFixed(2));
+  return {
+    sourceAfter,
+    targetAfter,
+    isOverdraft: sourceAfter < 0,
+  };
+}
+
+/**
+ * Returns true if the transaction type belongs to a paired transfer or savings allocation
+ * that cannot be moved, cancelled, or restored as a single leg (AC-19 / BR-07).
+ */
+export function isSingleLegProtectedType(type: string): boolean {
+  return SINGLE_LEG_PROTECTED_TYPES.has(type);
+}
+
+/**
+ * Formats leading sign for all 5 CandyCash ledger transaction types.
+ */
+export function formatTransferAmountSign(type: string): '+' | '-' {
+  return type === 'INCOME' || type === 'TRANSFER_IN' ? '+' : '-';
+}
+
 /**
  * Reconciles the currently selected wallet ID against the active wallets list.
  * Fixes Issue #46 (UAT-13): prevents submitting a stale archived wallet ID.

@@ -1,15 +1,47 @@
+import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { isWithin7Days } from '../lib/lifecycle-policy';
+import { isSingleLegProtectedType } from '../lib/dashboard-helpers';
+import { sanitizeTransactionWithWallet } from '../lib/wallet-serializer';
+import { checkCategoryOverBudget } from './envelope-service';
+
+async function assertWalletPinIfLocked(
+  wallet: { isLocked?: boolean | null; pinHash?: string | null },
+  pin?: string
+) {
+  if (!wallet.isLocked) return;
+  if (!pin || typeof pin !== 'string' || pin.trim().length === 0) {
+    throw new TransactionServiceError(
+      'Folder is PIN-locked. Please provide a valid PIN to continue.',
+      'FOLDER_LOCKED_PIN_REQUIRED',
+      403
+    );
+  }
+  if (!wallet.pinHash || !(await bcrypt.compare(pin, wallet.pinHash))) {
+    throw new TransactionServiceError(
+      'Invalid folder PIN provided',
+      'INVALID_WALLET_PIN',
+      403
+    );
+  }
+}
 
 export class TransactionServiceError extends Error {
   code: string;
   status: number;
+  details?: Record<string, unknown>;
 
-  constructor(message: string, code: string, status: number) {
+  constructor(
+    message: string,
+    code: string,
+    status: number,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = 'TransactionServiceError';
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -20,19 +52,21 @@ export interface CreateTransactionInput {
   amount: number;
   note?: string | null;
   transactionDate?: Date | string;
+  overBudgetConfirmed?: boolean;
+  pin?: string;
 }
 
 export interface TransactionFilterInput {
   walletId?: string;
   categoryId?: string;
-  type?: 'INCOME' | 'EXPENSE';
+  type?: 'INCOME' | 'EXPENSE' | 'TRANSFER_OUT' | 'TRANSFER_IN' | 'SAVINGS_ALLOCATION';
   search?: string;
   startDate?: string;
   endDate?: string;
 }
 
 export async function createTransaction(userId: string, input: CreateTransactionInput) {
-  const { walletId, categoryId, type, amount, note, transactionDate } = input;
+  const { walletId, categoryId, type, amount, note, transactionDate, overBudgetConfirmed, pin } = input;
 
   // Validation: Amount must be positive number
   if (typeof amount !== 'number' || isNaN(amount) || amount <= 0) {
@@ -86,6 +120,33 @@ export async function createTransaction(userId: string, input: CreateTransaction
 
   const finalDate = transactionDate ? new Date(transactionDate) : new Date();
 
+  // BR-09: Folder PIN Spending Lock Guard on EXPENSE outflows (INCOME inflows remain permitted)
+  if (type === 'EXPENSE') {
+    await assertWalletPinIfLocked(wallet, pin);
+  }
+
+  // BR-02 Overdraft Pre-Check: always enforce hard stop before over-budget confirmation (AC-17)
+  if (type === 'EXPENSE' && wallet.balance < amount) {
+    throw new TransactionServiceError(
+      'Insufficient balance in wallet',
+      'INSUFFICIENT_BALANCE',
+      422
+    );
+  }
+
+  // F-07 Double-Check Over-Budget Guardrail (AC-17): prompt user when category monthly limit is exceeded
+  if (type === 'EXPENSE' && categoryId && overBudgetConfirmed !== true) {
+    const overBudgetDetails = await checkCategoryOverBudget(userId, categoryId, amount, finalDate);
+    if (overBudgetDetails) {
+      throw new TransactionServiceError(
+        'This expense exceeds your monthly budget envelope for this category. Confirm to proceed.',
+        'OVER_BUDGET_CONFIRMATION_REQUIRED',
+        409,
+        { ...overBudgetDetails }
+      );
+    }
+  }
+
   // BR-02: Interactive Transaction preventing Race Condition & Overdraft
   return await prisma.$transaction(async (tx) => {
     if (type === 'EXPENSE') {
@@ -137,7 +198,7 @@ export async function createTransaction(userId: string, input: CreateTransaction
     });
 
     return {
-      ...createdTransaction,
+      ...sanitizeTransactionWithWallet(createdTransaction),
       walletBalanceAfter: updatedWallet?.balance ?? 0,
     };
   });
@@ -173,6 +234,7 @@ export async function listUserTransactions(userId: string, filters: TransactionF
     include: {
       category: true,
       wallet: true,
+      targetWallet: true,
     },
   });
 
@@ -195,7 +257,7 @@ export async function listUserTransactions(userId: string, filters: TransactionF
     .reduce((sum, t) => sum + t.amount, 0);
 
   return {
-    transactions,
+    transactions: transactions.map((t) => sanitizeTransactionWithWallet(t)),
     totalCount: transactions.length,
     totalIncome,
     totalExpense,
@@ -211,7 +273,8 @@ export async function moveTransaction(
   userId: string,
   transactionId: string,
   targetWalletId: string,
-  confirmed?: boolean
+  confirmed?: boolean,
+  pin?: string
 ) {
   if (confirmed !== true) {
     throw new TransactionServiceError(
@@ -244,6 +307,15 @@ export async function moveTransaction(
         'Cannot move a canceled transaction',
         'INVALID_TRANSACTION_STATE',
         409
+      );
+    }
+
+    // AC-19 / BR-07: Prevent single-leg mutation on paired transfer or savings allocation entries
+    if (isSingleLegProtectedType(txRecord.type)) {
+      throw new TransactionServiceError(
+        'Transfer and savings allocation records cannot be moved as a single leg',
+        'TRANSFER_OPERATION_NOT_ALLOWED',
+        400
       );
     }
 
@@ -280,6 +352,9 @@ export async function moveTransaction(
     }
 
     if (txRecord.type === 'EXPENSE') {
+      // BR-09: Moving an EXPENSE into a PIN-locked target wallet requires a valid PIN
+      await assertWalletPinIfLocked(targetWallet, pin);
+
       // Target wallet B must have >= amount to absorb the expense
       const deductTarget = await tx.wallet.updateMany({
         where: { id: targetWalletId, balance: { gte: txRecord.amount } },
@@ -321,11 +396,13 @@ export async function moveTransaction(
       });
     }
 
-    return tx.transaction.update({
+    const moved = await tx.transaction.update({
       where: { id: transactionId },
       data: { walletId: targetWalletId },
       include: { category: true, wallet: true },
     });
+
+    return sanitizeTransactionWithWallet(moved);
   });
 }
 
@@ -365,6 +442,15 @@ export async function cancelTransaction(
         'Transaction is already canceled',
         'INVALID_TRANSACTION_STATE',
         409
+      );
+    }
+
+    // AC-19 / BR-07: Prevent single-leg cancellation on paired transfer or savings allocation entries
+    if (isSingleLegProtectedType(txRecord.type)) {
+      throw new TransactionServiceError(
+        'Transfer and savings allocation records cannot be cancelled as a single leg',
+        'TRANSFER_OPERATION_NOT_ALLOWED',
+        400
       );
     }
 
@@ -422,10 +508,12 @@ export async function cancelTransaction(
       );
     }
 
-    return tx.transaction.findUnique({
+    const canceledRecord = await tx.transaction.findUnique({
       where: { id: transactionId },
       include: { category: true, wallet: true },
     });
+
+    return sanitizeTransactionWithWallet(canceledRecord);
   });
 }
 
@@ -452,14 +540,19 @@ export async function listTrashTransactions(userId: string) {
     .reduce((sum, t) => sum + t.amount, 0);
 
   return {
-    trashItems,
+    trashItems: trashItems.map((t) => sanitizeTransactionWithWallet(t)),
     totalCount: trashItems.length,
     totalCancelledIncome,
     totalCancelledExpense,
   };
 }
 
-export async function restoreTransaction(userId: string, transactionId: string, confirmed?: boolean) {
+export async function restoreTransaction(
+  userId: string,
+  transactionId: string,
+  confirmed?: boolean,
+  pin?: string
+) {
   if (!confirmed) {
     throw new TransactionServiceError(
       'Confirmation required to restore transaction',
@@ -490,6 +583,15 @@ export async function restoreTransaction(userId: string, transactionId: string, 
       );
     }
 
+    // AC-19 / BR-07: Prevent single-leg restoration on paired transfer or savings allocation entries
+    if (isSingleLegProtectedType(txRecord.type)) {
+      throw new TransactionServiceError(
+        'Transfer and savings allocation records cannot be restored as a single leg',
+        'TRANSFER_OPERATION_NOT_ALLOWED',
+        400
+      );
+    }
+
     if (txRecord.wallet.isArchived) {
       throw new TransactionServiceError(
         'Cannot restore transaction into an archived wallet',
@@ -508,6 +610,9 @@ export async function restoreTransaction(userId: string, transactionId: string, 
     }
 
     if (txRecord.type === 'EXPENSE') {
+      // BR-09: Restoring an EXPENSE into a PIN-locked wallet requires a valid PIN
+      await assertWalletPinIfLocked(txRecord.wallet, pin);
+
       // Re-deduct balance with overdraft protection (BR-05)
       const deductWallet = await tx.wallet.updateMany({
         where: { id: txRecord.walletId, balance: { gte: txRecord.amount } },
@@ -543,7 +648,7 @@ export async function restoreTransaction(userId: string, transactionId: string, 
     });
 
     return {
-      ...updated,
+      ...sanitizeTransactionWithWallet(updated),
       walletBalanceAfter: updatedWallet?.balance ?? 0,
     };
   });

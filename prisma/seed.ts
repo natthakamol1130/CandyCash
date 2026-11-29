@@ -24,6 +24,10 @@ const IDS = {
   txBoba: 't3333333-3333-3333-3333-333333333333',
   txOutfit: 't4444444-4444-4444-4444-444444444444',
   tpl503020: 'b1111111-1111-1111-1111-111111111111',
+  envFood: 'e1111111-1111-1111-1111-111111111111',
+  envLeisure: 'e2222222-2222-2222-2222-222222222222',
+  jarJapan: 'j1111111-1111-1111-1111-111111111111',
+  jarEmergency: 'j2222222-2222-2222-2222-222222222222',
 };
 
 async function main() {
@@ -33,12 +37,26 @@ async function main() {
       ? process.env.SEED_DEMO_DATA === 'true'
       : !isProd;
 
-  const adminPassword = process.env.ADMIN_PASSWORD || 'AdminInitial123!';
-  const demoPassword = process.env.DEMO_USER_PASSWORD || 'DemoInitial123!';
+  const envAdminPassword = process.env.ADMIN_PASSWORD?.trim();
+  const envDemoPassword = process.env.DEMO_USER_PASSWORD?.trim();
+
+  if (isProd && !envAdminPassword) {
+    throw new Error(
+      '[SEED_ERROR] ADMIN_PASSWORD environment variable is required when NODE_ENV=production'
+    );
+  }
+  if (isProd && seedDemoData && !envDemoPassword) {
+    throw new Error(
+      '[SEED_ERROR] DEMO_USER_PASSWORD environment variable is required when NODE_ENV=production and SEED_DEMO_DATA=true'
+    );
+  }
+
+  const adminPassword = envAdminPassword || 'dev-local-admin-pass';
+  const demoPassword = envDemoPassword || 'dev-local-demo-pass';
 
   console.log(`[SEED] Seeding CandyCash database (non-destructive, demo=${seedDemoData})...`);
 
-  const adminPasswordHash = await bcrypt.hash('AdminInitial123!', 10);
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 10);
 
   // 1. Always upsert initial System Administrator
   await prisma.user.upsert({
@@ -97,7 +115,7 @@ async function main() {
 
   // 4. Optional Demo Accounts & Showcase Data (controlled by SEED_DEMO_DATA)
   if (seedDemoData) {
-    const demoPasswordHash = await bcrypt.hash('DemoInitial123!', 10);
+    const demoPasswordHash = await bcrypt.hash(demoPassword, 10);
 
     const user1 = await prisma.user.upsert({
       where: { email: 'user1@candycash.local' },
@@ -178,7 +196,66 @@ async function main() {
       });
     }
 
-    console.log('[SEED] Upserted demo users, 6 showcase wallets, and sample transactions');
+    // Sprint 2 showcase Budget Envelopes (non-destructive upsert via composite unique key)
+    const sampleEnvelopes = [
+      { id: IDS.envFood, categoryId: IDS.catFood, monthlyLimit: 3000.0, alertThresholdPercent: 80.0 },
+      { id: IDS.envLeisure, categoryId: IDS.catLeisure, monthlyLimit: 2500.0, alertThresholdPercent: 80.0 },
+    ];
+
+    for (const env of sampleEnvelopes) {
+      await prisma.budgetEnvelope.upsert({
+        where: {
+          userId_categoryId: {
+            userId: user1.id,
+            categoryId: env.categoryId,
+          },
+        },
+        update: {},
+        create: {
+          id: env.id,
+          userId: user1.id,
+          categoryId: env.categoryId,
+          monthlyLimit: env.monthlyLimit,
+          alertThresholdPercent: env.alertThresholdPercent,
+        },
+      });
+    }
+
+    // Sprint 2 showcase Savings Goal Jars (non-destructive upsert)
+    const sampleJars = [
+      {
+        id: IDS.jarJapan,
+        name: 'ทริปญี่ปุ่น (Japan Trip)',
+        targetAmount: 25000.0,
+        currentAmount: 5000.0,
+        targetDate: new Date('2027-06-01T00:00:00.000Z'),
+      },
+      {
+        id: IDS.jarEmergency,
+        name: 'กองทุนฉุกเฉิน (Emergency Fund)',
+        targetAmount: 10000.0,
+        currentAmount: 2500.0,
+        targetDate: new Date('2027-03-01T00:00:00.000Z'),
+      },
+    ];
+
+    for (const jar of sampleJars) {
+      await prisma.savingsJar.upsert({
+        where: { id: jar.id },
+        update: {},
+        create: {
+          id: jar.id,
+          userId: user1.id,
+          name: jar.name,
+          targetAmount: jar.targetAmount,
+          currentAmount: jar.currentAmount,
+          targetDate: jar.targetDate,
+          isCompleted: jar.currentAmount >= jar.targetAmount,
+        },
+      });
+    }
+
+    console.log('[SEED] Upserted demo users, 6 showcase wallets, sample transactions, 2 budget envelopes, and 2 savings jars');
   }
 
   console.log('[SEED] Seeding completed successfully!');

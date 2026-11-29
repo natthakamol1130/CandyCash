@@ -33,11 +33,14 @@ model Wallet {
   icon        String        @default("wallet")
   balance     Float         @default(0.00)
   isArchived  Boolean       @default(false)
+  isLocked    Boolean       @default(false)
+  pinHash     String?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  transactions Transaction[]
+  owner             User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  transactions      Transaction[]
+  incomingTransfers Transaction[] @relation("TransferTargetWallet")
 }
 
 model Category {
@@ -57,9 +60,12 @@ model Category {
 model Transaction {
   id              String    @id @default(uuid())
   walletId        String
+  targetWalletId  String?
+  savingsJarId    String?
+  transferGroupId String?
   categoryId      String?
   createdById     String
-  type            String    // "INCOME" | "EXPENSE" | "TRANSFER"
+  type            String    // "INCOME" | "EXPENSE" | "TRANSFER_OUT" | "TRANSFER_IN" | "SAVINGS_ALLOCATION"
   amount          Float
   note            String?
   transactionDate DateTime  @default(now())
@@ -68,9 +74,13 @@ model Transaction {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  wallet    Wallet    @relation(fields: [walletId], references: [id], onDelete: Cascade)
-  category  Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  createdBy User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  wallet       Wallet      @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  targetWallet Wallet?     @relation("TransferTargetWallet", fields: [targetWalletId], references: [id], onDelete: SetNull)
+  savingsJar   SavingsJar? @relation(fields: [savingsJarId], references: [id], onDelete: SetNull)
+  category     Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  createdBy    User        @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([transferGroupId])
 }
 
 model BudgetTemplate {
@@ -93,6 +103,8 @@ model BudgetEnvelope {
 
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryId])
 }
 
 model SavingsJar {
@@ -106,5 +118,6 @@ model SavingsJar {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
 }

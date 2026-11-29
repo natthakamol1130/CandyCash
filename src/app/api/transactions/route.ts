@@ -15,7 +15,16 @@ export async function GET(req: NextRequest) {
   const categoryId = url.searchParams.get('categoryId') || undefined;
   const search = url.searchParams.get('search') || undefined;
   const typeParam = url.searchParams.get('type');
-  const type = typeParam === 'INCOME' || typeParam === 'EXPENSE' ? typeParam : undefined;
+  const allowedTypes = [
+    'INCOME',
+    'EXPENSE',
+    'TRANSFER_OUT',
+    'TRANSFER_IN',
+    'SAVINGS_ALLOCATION',
+  ] as const;
+  const type = allowedTypes.includes(typeParam as (typeof allowedTypes)[number])
+    ? (typeParam as (typeof allowedTypes)[number])
+    : undefined;
   const startDate = url.searchParams.get('startDate') || undefined;
   const endDate = url.searchParams.get('endDate') || undefined;
 
@@ -44,13 +53,20 @@ export async function POST(req: NextRequest) {
       amount: parseFloat(body.amount),
       note: body.note,
       transactionDate: body.transactionDate,
+      overBudgetConfirmed: body.overBudgetConfirmed === true,
+      pin: body.pin,
     });
 
     return NextResponse.json({ success: true, data: transaction }, { status: 201 });
   } catch (err) {
     if (err instanceof TransactionServiceError) {
       return NextResponse.json(
-        { success: false, error: err.message, code: err.code },
+        {
+          success: false,
+          error: err.message,
+          code: err.code,
+          ...(err.details ? { details: err.details } : {}),
+        },
         { status: err.status }
       );
     }
