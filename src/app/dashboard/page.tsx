@@ -2195,6 +2195,7 @@ export default function DashboardPage() {
         onClose={() => setShowTransferModal(false)}
         onSuccess={async () => {
           await Promise.all([fetchWallets(), fetchTransactions(), fetchBudget()]);
+          setAnalyticsRefreshKey((k) => k + 1);
         }}
       />
 
