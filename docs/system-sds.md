@@ -1,44 +1,48 @@
 # System-Level Software Design Specification — CandyCash (`docs/system-sds.md`)
 
 **Product:** CandyCash — Smart Personal Money & Expense Logging System  
-**Document Version:** `v4.0` (Updated for Sprint 2 Release `v2.0.0-sprint2` and Sprint 3 Checkpoint `v2.1.0-deliverable2-rc`)  
-**Team:** `maimuu` (Section 1) — `@natthakamol1130` & `@Suprawi5227`
+**Document Version:** `v5.0` (Updated for Sprint 3 Final Schema `PR #77`, `NFR-04` Composite Index, `TD-01..TD-05`, and Target Final Release `v3.0.0`)  
+**Team:** `maimuu` (Section 1) — นางสาว ณัฏฐกมล มอญปาน (`67070505215`, `@natthakamol1130`) & นางสาว สุประวีณ์ สุทธิเสรีนิวัฒน์ (`67070505227`, `@Suprawi5227`)
 
 ---
 
 ## 1. Architecture and Selected Stack
 
-- **UI Layer:** Next.js 14 (App Router + React 18 + TypeScript) + Tailwind CSS + Bilingual i18n (`TH`/`EN`) + Light/Dark Theme + Modular Feature Panels (`BudgetEnvelopesPanel`, `TransferModal`, `SavingsJarsPanel`, `WalletPinAndBatchBar`, `FiscalPeriodPanel`).
-- **API / Application Layer:** Node.js 24 + TypeScript REST API (`Edge Middleware` -> `Route Handlers` -> `Request Auth Guards` -> `Domain Services` -> `Shared Policy Guards` -> `Prisma ORM 5.22`).
-- **Shared Policy & Security Modules:**
-  - `src/middleware.ts` & `src/lib/request-auth.ts`: Bidirectional RBAC (`USER` vs `ADMIN`, `BR-03`) using boundary-safe route prefix matching (`matchesRoutePrefix`) and HS256 HTTP-only JWT cookies (`jose`).
+- **UI Layer:** Next.js 14 (App Router + React 18 + TypeScript) + Tailwind CSS + Bilingual i18n (`TH`/`EN`) + Light/Dark Theme + Modular Feature Panels (`BudgetEnvelopesPanel`, `TransferModal`, `SavingsJarsPanel`, `WalletPinAndBatchBar`, `FiscalPeriodPanel`, `RecurringBillsPanel`, `AnalyticsAndExportPanel`).
+- **API / Application Layer:** Node.js 24 + TypeScript REST API (`Edge Middleware` -> `Route Handlers` -> `Request Auth Guards` -> `Domain Services` -> `Shared Policy & Validation Guards` -> `Prisma ORM 5.22`), plus protected OpenAPI 3.1.0 documentation endpoint (`GET /api/docs`, `TD-03`).
+- **Shared Policy, Validation & Security Modules:**
+  - `src/middleware.ts` & `src/lib/request-auth.ts`: Bidirectional RBAC (`USER` vs `ADMIN`, `BR-03`) using boundary-safe route prefix matching (`matchesRoutePrefix`) across **10 personal financial prefixes** (`/api/wallets`, `/api/transactions`, `/api/trash`, `/api/budget`, `/api/envelopes`, `/api/transfers`, `/api/savings-jars`, `/api/fiscal-periods`, `/api/recurring-bills`, `/api/analytics`) and `/api/admin/*` (`ADMIN` only), paired with HS256 HTTP-only JWT cookies (`jose`).
+  - `src/lib/input-validators.ts` (`TD-02`): Shared pure validation utilities for `BR-01` 2-decimal precision, `YYYY-MM` month parsing, safe ISO date parsing, confirmation flags, and canonical 5-type transaction enums.
   - `src/lib/wallet-serializer.ts`: Central `sanitizeWallet()` stripping `pinHash` and exposing only boolean `hasPin` across all wallet and transaction responses (`BR-09`).
   - `src/lib/lifecycle-policy.ts`: 7-day cancel/restore cutoff (`BR-05a`/`BR-05b`) and archived-wallet guard (`BR-06`).
-  - `src/lib/fiscal-policy.ts`: Shared `assertFiscalPeriodOpen()` (`BR-08`) using deterministic `Asia/Bangkok` timezone extraction (`Intl.DateTimeFormat`) wired across all 6 ledger mutation paths (`Add`, `Move`, `Cancel`, `Restore`, `Transfer`, `Jar Allocate`).
-- **Database Layer:** PostgreSQL 16 with ACID interactive transactions (`prisma.$transaction`) and conditional atomic balance debits (`updateMany` where `balance >= amount`, `BR-02`).
+  - `src/lib/fiscal-policy.ts`: Shared `assertFiscalPeriodOpen()` (`BR-08`) using deterministic `Asia/Bangkok` timezone extraction (`Intl.DateTimeFormat`) wired across all ledger mutation paths (`Add`, `Move`, `Cancel`, `Restore`, `Transfer`, `Jar Allocate`, and `Recurring Bill Pay`).
+- **Database Layer:** PostgreSQL 16 (Cloud SQL in production) with ACID interactive transactions (`prisma.$transaction`), conditional atomic balance debits (`updateMany` where `balance >= amount`, `BR-02`), **9 versioned Prisma models**, and composite ledger index `Transaction_createdById_isCancelled_transactionDate_idx` (`NFR-04` `p95 < 300ms` at 1,000 rows).
 
-> **Monetary Precision Transparency Note (Deliverable 2 Alignment):** Conceptual monetary requirements target 2-decimal precision (`DECIMAL(12,2)`). The active Prisma PostgreSQL schema stores monetary columns as IEEE-754 double precision (`Float` / `DOUBLE PRECISION`), paired with strict service-layer 2-decimal input validation (`hasValidTwoDecimalPrecision` / `Number(val.toFixed(2))`) across `F-02..F-09b` and `F-12`. Keeping `Float` avoids destructive live-database column rewrites on Cloud SQL while preserving deterministic two-decimal accuracy in every API calculation and test assertion.
+> **Monetary Precision & Bounded Technical Debt Note (Final Delivery Alignment):**
+> - **Monetary Storage (`Float` vs `DECIMAL(12,2)`):** Conceptual requirements target 2-decimal precision (`DECIMAL(12,2)`). The active PostgreSQL schema retains `DOUBLE PRECISION` (`Float` in Prisma) to prevent destructive column rewrites on live Cloud SQL while enforcing strict 2-decimal validation (`hasValidTwoDecimalPrecision` / `roundCurrency`) at every service boundary.
+> - **Stateless JWT Session Expiry (`TD-05`):** Sessions use signed HS256 HTTP-only `SameSite=Lax` cookies (`candycash_session`) with bounded expiration; logout clears the cookie immediately, and server-side token revocation blocklists are tracked as post-course hardening.
 
 ```mermaid
 flowchart LR
     subgraph Client["UI Layer (Next.js 14 React + Tailwind CSS)"]
-        UI_Auth["Login & Role Session"]
-        UI_User["User Dashboard: Wallets, Ledger, Envelopes (F-07), Transfer (F-08), Savings Jars (F-09a), PIN/Batch (F-09b), Fiscal Lock (F-12)"]
+        UI_Auth["Login & Role Session (F-01)"]
+        UI_User["User Dashboard: Wallets, Ledger, Envelopes (F-07), Transfer (F-08), Savings Jars (F-09a), PIN/Batch (F-09b), Recurring Bills (F-10), Analytics & CSV (F-11), Fiscal Lock (F-12)"]
         UI_Admin["Admin Console: System Categories, Budget Templates & Privacy-Safe Unlock Queue (F-12)"]
     end
 
-    subgraph Backend["API & Domain Layer (Node.js + TypeScript)"]
-        AuthMW["Middleware & Request Auth (Bidirectional RBAC - BR-03)"]
+    subgraph Backend["API & Domain Layer (Node.js 24 + TypeScript)"]
+        AuthMW["Edge Middleware & Request Auth (10-Prefix BR-03 RBAC + /api/docs)"]
         WalletSvc["Wallet, PIN Lock (BR-09) & Batch Archive/Unarchive (BR-10)"]
         LedgerSvc["Atomic Ledger (F-03..F-05), Transfer (F-08) & Savings Jar (F-09a)"]
-        BudgetSvc["Safe-to-Spend (F-06) & Category Envelopes (F-07)"]
-        FiscalSvc["Fiscal Month-End Lock & Admin Unlock (F-12)"]
-        Guards["Policy Guards: LifecyclePolicy (BR-05/06) + FiscalPolicy (BR-08) + WalletSerializer"]
-        AdminSvc["Admin Catalog & Template Service"]
+        BudgetSvc["Safe-to-Spend (F-06), Envelopes (F-07) & Analytics/CSV (F-11)"]
+        BillSvc["Recurring Bills & Atomic Bill Payment (F-10)"]
+        FiscalSvc["Fiscal Month-End Lock & Privacy-Safe Admin Unlock (F-12)"]
+        Guards["Shared Guards: InputValidators (TD-02) + LifecyclePolicy (BR-05/06) + FiscalPolicy (BR-08) + WalletSerializer"]
+        AdminSvc["Admin Catalog, Safe Delete (409) & OpenAPI Summary (TD-03)"]
     end
 
-    subgraph Data["Database Layer (PostgreSQL 16 + Prisma ORM)"]
-        DB[("PostgreSQL 16 (ACID Transactions)")]
+    subgraph Data["Database & Cloud Layer (PostgreSQL 16 + Cloud Run)"]
+        DB[("Cloud SQL PostgreSQL 16 (9 Models + NFR-04 Composite Index)")]
     end
 
     UI_Auth --> AuthMW
@@ -47,23 +51,30 @@ flowchart LR
     AuthMW --> WalletSvc
     AuthMW --> LedgerSvc
     AuthMW --> BudgetSvc
+    AuthMW --> BillSvc
     AuthMW --> FiscalSvc
     AuthMW --> AdminSvc
     WalletSvc --> Guards
     LedgerSvc --> Guards
+    BillSvc --> Guards
     FiscalSvc --> Guards
     WalletSvc --> DB
     LedgerSvc --> DB
     BudgetSvc --> DB
+    BillSvc --> DB
     FiscalSvc --> DB
     AdminSvc --> DB
 ```
 
 ---
 
-## 2. Data Model & Entity-Relationship Diagram (Sprint 1–3 Implemented Schema)
+## 2. Data Model & Entity-Relationship Diagram (All 9 Implemented PostgreSQL 16 Models)
 
-All 8 implemented Prisma models (`User`, `Wallet`, `Category`, `Transaction`, `BudgetTemplate`, `BudgetEnvelope`, `SavingsJar`, `FiscalPeriod`) are deployed via versioned SQL migrations in `prisma/migrations/`. (`RecurringBill` for `F-10` is specified in `docs/sprints/sprint-3/contracts.md` as Planned for the post-exam increment.)
+All **9 implemented Prisma models** (`User`, `Wallet`, `Category`, `Transaction`, `BudgetTemplate`, `BudgetEnvelope`, `SavingsJar`, `FiscalPeriod`, and `RecurringBill`) are deployed via 4 versioned, non-destructive SQL migrations in `prisma/migrations/`:
+1. `20261115000000_init` — Sprint 1 core schema
+2. `20261129164200_s2_schema_expansion` — Sprint 2 PIN lock, transfer/jar links & envelope unique index
+3. `20261129200000_sprint3_fiscal_period` — Sprint 3 `F-12` `FiscalPeriod` model
+4. `20261212160000_sprint3_recurring_and_index` — Sprint 3 `F-10` `RecurringBill` model + `NFR-04` composite index `Transaction_createdById_isCancelled_transactionDate_idx` (`PR #77`)
 
 ```mermaid
 erDiagram
@@ -73,10 +84,13 @@ erDiagram
     USERS ||--o{ SAVINGS_JARS : "saves_in (userId)"
     USERS ||--o{ CATEGORIES : "optional_custom (createdById)"
     USERS ||--o{ FISCAL_PERIODS : "locks (userId)"
+    USERS ||--o{ RECURRING_BILLS : "schedules (userId)"
     WALLETS ||--o{ TRANSACTIONS : "primary_wallet (walletId)"
     WALLETS ||--o{ TRANSACTIONS : "transfer_counterparty (targetWalletId)"
+    WALLETS ||--o{ RECURRING_BILLS : "default_wallet (walletId)"
     CATEGORIES ||--o{ TRANSACTIONS : "classifies (categoryId)"
     CATEGORIES ||--o{ BUDGET_ENVELOPES : "caps (categoryId)"
+    CATEGORIES ||--o{ RECURRING_BILLS : "categorizes (categoryId, Restrict)"
     SAVINGS_JARS ||--o{ TRANSACTIONS : "receives_allocation (savingsJarId)"
 
     USERS {
@@ -119,12 +133,12 @@ erDiagram
         uuid savingsJarId FK "Nullable onDelete SetNull (F-09a)"
         string transferGroupId "Indexed UUID pairing (F-08)"
         uuid categoryId FK "Nullable"
-        uuid createdById FK
+        uuid createdById FK "IDX(createdById, isCancelled, transactionDate)"
         string type "INCOME | EXPENSE | TRANSFER_OUT | TRANSFER_IN | SAVINGS_ALLOCATION"
         float amount
         string note "Nullable"
-        timestamp transactionDate
-        boolean isCancelled "DEFAULT false"
+        timestamp transactionDate "IDX(createdById, isCancelled, transactionDate)"
+        boolean isCancelled "DEFAULT false; IDX"
         timestamp cancelledAt "Nullable"
         timestamp createdAt
         timestamp updatedAt
@@ -171,30 +185,48 @@ erDiagram
         timestamp createdAt
         timestamp updatedAt
     }
+    RECURRING_BILLS {
+        uuid id PK
+        uuid userId FK "IDX(userId, isActive)"
+        uuid walletId FK
+        uuid categoryId FK "onDelete Restrict"
+        string title
+        float amount
+        int dueDayOfMonth "1..31 clamped on shorter months"
+        int remindDaysBefore "DEFAULT 3"
+        boolean isActive "DEFAULT true; IDX(userId, isActive)"
+        string lastPaidPeriod "Nullable YYYY-MM"
+        timestamp createdAt
+        timestamp updatedAt
+    }
 ```
 
 ---
 
-## 3. Bidirectional Role & Permission Matrix (`USER` vs `ADMIN` — `BR-03`)
+## 3. Bidirectional Role & Permission Matrix (`USER` vs `ADMIN` — `BR-03` & `NFR-01`)
 
 | Endpoint / Protected Operation | Guest (No Cookie) | `USER` (Own Resource) | `USER` (Other User's Resource) | `ADMIN` (Catalog & Unlock Queue) |
 | :--- | :---: | :---: | :---: | :---: |
 | `GET /api/health` & `GET /api/ready` | `200` (`503` if DB down) | `200 OK` | `200 OK` | `200 OK` |
 | `POST /api/auth/login` & `GET /api/auth/me` | `200` / `401` | `200 OK` | N/A | `200 OK` |
+| `GET /api/docs` (`TD-03` OpenAPI 3.1.0 Summary) | `401` | `200 OK` | N/A | `200 OK` (Zero user financial data) |
 | `GET /api/categories` & `GET /api/budget-templates` | `401` | `200 OK` | N/A | `200 OK` |
-| `POST/DELETE /api/categories` & `/api/budget-templates` | `401` | `403 Forbidden` | `403 Forbidden` | `201` / `200` (`409` duplicate / core / in-use) |
+| `POST/DELETE /api/categories` & `/api/budget-templates` | `401` | `403 Forbidden` | `403 Forbidden` | `201` / `200` (`409` duplicate / core / in-use incl. bills) |
 | `GET/POST /api/wallets` & `PATCH /api/wallets/:id/archive` | `401` | `200` / `201` | `403 Forbidden` | `403 Forbidden` |
-| `PATCH /api/wallets/:id/pin` & `unarchive` & `batch-archive` | `401` | `200 OK` (`BR-09`/`BR-10`) | `403 Forbidden` | `403 Forbidden` |
-| `GET/POST /api/transactions` | `401` | `200` / `201` (`403` PIN, `409` over-budget, `422` overdraft or `PERIOD_CLOSED`) | `403 Forbidden` | `403 Forbidden` |
-| `POST /api/transactions/:id/move` (`F-04`) | `401` | `200 OK` (`400` single-leg/archive, `422` balance or `PERIOD_CLOSED`) | `403 Forbidden` | `403 Forbidden` |
-| `POST /api/transactions/:id/cancel` (`F-04`) | `401` | `200 OK` (`<= 7d`, `422` window or `PERIOD_CLOSED`, `400` archive) | `403 Forbidden` | `403 Forbidden` |
+| `POST /api/wallets/:id/pin`, `/unlock`, `/unarchive` & `/batch-archive` | `401` | `200 OK` (`BR-09`/`BR-10`) | `403 Forbidden` | `403 Forbidden` |
+| `GET/POST /api/transactions` | `401` | `200` / `201` (`403` PIN, `409` over-budget, `422` overdraft/`PERIOD_CLOSED`) | `403 Forbidden` | `403 Forbidden` |
+| `POST /api/transactions/:id/move` (`F-04`) | `401` | `200 OK` (`400` single-leg/archive, `422` balance/`PERIOD_CLOSED`) | `403 Forbidden` | `403 Forbidden` |
+| `POST /api/transactions/:id/cancel` (`F-04`) | `401` | `200 OK` (`<= 7d`, `422` window/`PERIOD_CLOSED`, `400` archive) | `403 Forbidden` | `403 Forbidden` |
 | `GET /api/trash` & `POST /api/transactions/:id/restore` (`F-05`) | `401` | `200 OK` (`<= 7d`, `403` PIN, `422` balance/window/`PERIOD_CLOSED`) | `403 Forbidden` | `403 Forbidden` |
 | `GET/PATCH /api/budget` & `/api/envelopes/*` (`F-06`/`F-07`) | `401` | `200` / `201` | `403 Forbidden` | `403 Forbidden` |
 | `GET/POST /api/transfers` (`F-08`) | `401` | `200` / `201` (`403` PIN, `422` overdraft/`PERIOD_CLOSED`) | `403 Forbidden` | `403 Forbidden` |
 | `GET/POST/PATCH/DELETE /api/savings-jars/*` & `/allocate` (`F-09a`) | `401` | `200` / `201` (`403` PIN, `422` overdraft/`PERIOD_CLOSED`) | `403 Forbidden` | `403 Forbidden` |
+| `GET/POST /api/recurring-bills` & `PATCH/DELETE /:id` (`F-10`) | `401` | `200` / `201` (`400` due day, `422` non-expense category) | `403 Forbidden` | `403 Forbidden` (Middleware + Route) |
+| `POST /api/recurring-bills/:id/pay` (`F-10`) | `401` | `200 OK` (`409` duplicate month/over-budget, `403` PIN, `422` overdraft/`PERIOD_CLOSED`) | `403 Forbidden` | `403 Forbidden` |
+| `GET /api/analytics/summary` (`F-11`, `BR-07`, `NFR-04`) | `401` | `200 OK` (Excludes transfers & savings from expenses) | `403 Forbidden` | `403 Forbidden` (Middleware + Route) |
+| `GET /api/transactions/export` (`F-11`, UTF-8 BOM CSV) | `401` | `200 OK` (`text/csv`, formula-injection escaped, own rows only) | `403 Forbidden` | `403 Forbidden` |
 | `GET /api/fiscal-periods`, `POST /close`, `POST /:id/request-unlock` (`F-12`) | `401` | `200 OK` (`400` confirmation/reason, `409` state) | `403 Forbidden` | `403 Forbidden` |
-| `GET /api/admin/fiscal-periods/requests` (`F-12`) | `401` | `403 Forbidden` | `403 Forbidden` | `200 OK` (Metadata & email ONLY — zero financial data per `BR-03`) |
-| `POST /api/admin/fiscal-periods/:id/unlock` (`F-12`) | `401` | `403 Forbidden` | `403 Forbidden` | `200 OK` (`confirmed: true`, reopens period to `OPEN`) |
+| `GET /api/admin/fiscal-periods/requests` & `POST /:id/unlock` (`F-12`) | `401` | `403 Forbidden` | `403 Forbidden` | `200 OK` (Metadata & reason ONLY — zero financial data per `BR-03`) |
 
 ---
 
@@ -258,7 +290,7 @@ sequenceDiagram
     API->>DB: Upsert FiscalPeriod(userId, year, month) status="CLOSED"
     API-->>User: 200 OK (CLOSED)
 
-    User->>API: Any Add / Move / Cancel / Restore / Transfer / Jar Allocate in that month
+    User->>API: Any Add / Move / Cancel / Restore / Transfer / Jar Allocate / Bill Pay in that month
     API->>Policy: assertFiscalPeriodOpen(db, userId, targetDate)
     Policy->>DB: Lookup FiscalPeriod(userId, year, month)
     DB-->>Policy: status="CLOSED" (or "UNLOCK_REQUESTED")
@@ -276,4 +308,33 @@ sequenceDiagram
     Admin->>API: POST /api/admin/fiscal-periods/:id/unlock { confirmed: true }
     API->>DB: Update status="OPEN", unlockedByAdminId=admin.id, unlockedAt=now()
     API-->>Admin: 200 OK (Period reopened)
+```
+
+---
+
+## 6. Recurring Bill Payment Cross-Feature Guard Flow (`F-10` — `AC-26`, `AC-27`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User as Authenticated USER
+    participant API as POST /api/recurring-bills/:id/pay
+    participant BillSvc as RecurringBillService
+    participant Guards as Cross-Feature Guards (BR-02/06/08/09 + F-07)
+    participant DB as PostgreSQL 16 ($transaction)
+
+    User->>API: POST /api/recurring-bills/:id/pay { confirmed: true, walletId?, pin?, overBudgetConfirmed? }
+    API->>BillSvc: payRecurringBill(userId, billId, payload)
+    BillSvc->>DB: Load RecurringBill & verify ownership (403 / 404)
+    alt Already paid for current YYYY-MM period
+        BillSvc-->>API: Throw 409 BILL_ALREADY_PAID_THIS_PERIOD
+        API-->>User: 409 Conflict
+    else Unpaid in current period
+        BillSvc->>Guards: Check archive (400), BR-08 closed period (422), BR-09 PIN (403), BR-02 overdraft (422), F-07 envelope (409)
+        Guards-->>BillSvc: All guards passed
+        BillSvc->>DB: Atomic $transaction: conditional wallet debit + insert EXPENSE row + set lastPaidPeriod='YYYY-MM'
+        DB-->>BillSvc: Committed
+        BillSvc-->>API: Updated bill + created transaction + walletBalanceAfter
+        API-->>User: 200 OK
+    end
 ```
