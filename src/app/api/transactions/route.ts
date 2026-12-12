@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUserSession } from '@/lib/request-auth';
+import { parseTransactionType } from '@/lib/input-validators';
 import {
   createTransaction,
   listUserTransactions,
@@ -14,17 +15,7 @@ export async function GET(req: NextRequest) {
   const walletId = url.searchParams.get('walletId') || undefined;
   const categoryId = url.searchParams.get('categoryId') || undefined;
   const search = url.searchParams.get('search') || undefined;
-  const typeParam = url.searchParams.get('type');
-  const allowedTypes = [
-    'INCOME',
-    'EXPENSE',
-    'TRANSFER_OUT',
-    'TRANSFER_IN',
-    'SAVINGS_ALLOCATION',
-  ] as const;
-  const type = allowedTypes.includes(typeParam as (typeof allowedTypes)[number])
-    ? (typeParam as (typeof allowedTypes)[number])
-    : undefined;
+  const type = parseTransactionType(url.searchParams.get('type'));
   const startDate = url.searchParams.get('startDate') || undefined;
   const endDate = url.searchParams.get('endDate') || undefined;
 
