@@ -19,7 +19,8 @@ export async function GET(req: NextRequest) {
       includeCancelled: searchParams.get('includeCancelled') === 'true',
     });
 
-    return new NextResponse(csv, {
+    const csvBytes = new TextEncoder().encode(csv);
+    return new NextResponse(csvBytes, {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',

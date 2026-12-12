@@ -432,7 +432,10 @@ describe('F-11: Financial Analytics Dashboard, UTF-8 BOM CSV Export & NFR-04 Lat
       expect(res.headers.get('content-disposition')).toContain('attachment;');
       expect(res.headers.get('content-disposition')).toContain('.csv');
 
-      const csvText = await res.text();
+      // Verify exact UTF-8 BOM bytes (0xEF 0xBB 0xBF) on the wire (Fetch res.text() strips BOM per WHATWG spec)
+      const rawBytes = new Uint8Array(await res.arrayBuffer());
+      expect(Array.from(rawBytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+      const csvText = new TextDecoder('utf-8', { ignoreBOM: true }).decode(rawBytes);
       expect(csvText.startsWith('\uFEFF')).toBe(true);
       expect(csvText).toContain('ชานมไข่มุก');
       expect(csvText).toContain('เงินเดือนธันวาคม');
@@ -453,8 +456,10 @@ describe('F-11: Financial Analytics Dashboard, UTF-8 BOM CSV Export & NFR-04 Lat
         )
       );
       expect(filteredRes.status).toBe(200);
-      const filteredLines = (await filteredRes.text()).slice(1).trim().split('\r\n');
+      const filteredText = await filteredRes.text();
+      const filteredLines = filteredText.trim().split('\r\n');
       expect(filteredLines).toHaveLength(2);
+      expect(filteredLines[0]).toBe('Date,Type,Amount,Wallet,Category,TargetWallet,Note,Status');
       expect(filteredLines[1]).toContain('320.00');
     });
   });
