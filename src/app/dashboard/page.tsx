@@ -59,6 +59,7 @@ import {
   isValidTransactionAmountInput,
 } from '@/lib/wallet-pin-helpers';
 import { SavingsJarsPanel, SavingsJarItem } from '@/components/SavingsJarsPanel';
+import { RecurringBillsPanel, RecurringBillItem } from '@/components/RecurringBillsPanel';
 import {
   UserFiscalPeriodPanel,
   AdminUnlockRequestsCard,
@@ -253,6 +254,8 @@ export default function DashboardPage() {
   const [overBudgetPrompt, setOverBudgetPrompt] = useState<OverBudgetPromptDetails | null>(null);
   // F-09a Savings Goal Jars state
   const [savingsJars, setSavingsJars] = useState<SavingsJarItem[]>([]);
+  // F-10 Recurring Bills & Monthly Due Reminder state
+  const [recurringBills, setRecurringBills] = useState<RecurringBillItem[]>([]);
   // F-12 Fiscal Period Lock & Admin Unlock states
   const [fiscalPeriods, setFiscalPeriods] = useState<FiscalPeriodItem[]>([]);
   const [adminUnlockRequests, setAdminUnlockRequests] = useState<AdminUnlockRequestItem[]>([]);
@@ -400,6 +403,19 @@ export default function DashboardPage() {
     }
   }, []);
 
+  const fetchRecurringBills = useCallback(async () => {
+    try {
+      const res = await fetch('/api/recurring-bills');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setRecurringBills(data.data.bills || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const fetchFiscalPeriods = useCallback(async () => {
     try {
       const res = await fetch('/api/fiscal-periods');
@@ -442,6 +458,7 @@ export default function DashboardPage() {
             fetchBudget(),
             fetchEnvelopes(),
             fetchSavingsJars(),
+            fetchRecurringBills(),
             fetchFiscalPeriods()
           );
         } else if (session.role === 'ADMIN') {
@@ -456,7 +473,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [fetchSession, fetchWallets, fetchTransactions, fetchCategories, fetchTrash, fetchBudget, fetchTemplates, fetchEnvelopes, fetchSavingsJars, fetchFiscalPeriods, fetchAdminUnlockRequests]);
+  }, [fetchSession, fetchWallets, fetchTransactions, fetchCategories, fetchTrash, fetchBudget, fetchTemplates, fetchEnvelopes, fetchSavingsJars, fetchRecurringBills, fetchFiscalPeriods, fetchAdminUnlockRequests]);
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -1385,6 +1402,27 @@ export default function DashboardPage() {
                   fetchBudget(),
                   fetchEnvelopes(),
                   fetchSavingsJars(),
+                  fetchRecurringBills(),
+                ]);
+              }}
+            />
+
+            {/* Recurring Bills & Monthly Due Reminder (F-10) */}
+            <RecurringBillsPanel
+              lang={lang}
+              bills={recurringBills}
+              wallets={wallets}
+              categories={categories}
+              formatCategoryName={formatCategoryName}
+              onRefreshBills={fetchRecurringBills}
+              onPaymentSuccess={async () => {
+                await Promise.all([
+                  fetchWallets(),
+                  fetchTransactions(),
+                  fetchBudget(),
+                  fetchEnvelopes(),
+                  fetchSavingsJars(),
+                  fetchRecurringBills(),
                 ]);
               }}
             />
@@ -1563,6 +1601,7 @@ export default function DashboardPage() {
                     fetchBudget(),
                     fetchEnvelopes(),
                     fetchSavingsJars(),
+                    fetchRecurringBills(),
                   ]);
                 }}
               />
