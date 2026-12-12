@@ -28,6 +28,8 @@ const IDS = {
   envLeisure: 'e2222222-2222-2222-2222-222222222222',
   jarJapan: 'j1111111-1111-1111-1111-111111111111',
   jarEmergency: 'j2222222-2222-2222-2222-222222222222',
+  billRent: 'r1111111-1111-1111-1111-111111111111',
+  billInternet: 'r2222222-2222-2222-2222-222222222222',
 };
 
 async function main() {
@@ -255,7 +257,47 @@ async function main() {
       });
     }
 
-    console.log('[SEED] Upserted demo users, 6 showcase wallets, sample transactions, 2 budget envelopes, and 2 savings jars');
+    // Sprint 3 showcase Recurring Bills (non-destructive idempotent upsert)
+    const sampleBills = [
+      {
+        id: IDS.billRent,
+        walletId: IDS.wBank,
+        categoryId: IDS.catHousing,
+        title: 'ค่าหอพักรายเดือน (Monthly Dorm Rent)',
+        amount: 4500.0,
+        dueDayOfMonth: 25,
+        remindDaysBefore: 3,
+      },
+      {
+        id: IDS.billInternet,
+        walletId: IDS.wEwallet,
+        categoryId: IDS.catHousing,
+        title: 'ค่าอินเทอร์เน็ต & มือถือ (Internet & Mobile)',
+        amount: 599.0,
+        dueDayOfMonth: 15,
+        remindDaysBefore: 3,
+      },
+    ];
+
+    for (const bill of sampleBills) {
+      await prisma.recurringBill.upsert({
+        where: { id: bill.id },
+        update: {},
+        create: {
+          id: bill.id,
+          userId: user1.id,
+          walletId: bill.walletId,
+          categoryId: bill.categoryId,
+          title: bill.title,
+          amount: bill.amount,
+          dueDayOfMonth: bill.dueDayOfMonth,
+          remindDaysBefore: bill.remindDaysBefore,
+          isActive: true,
+        },
+      });
+    }
+
+    console.log('[SEED] Upserted demo users, 6 showcase wallets, sample transactions, 2 budget envelopes, 2 savings jars, and 2 recurring bills');
   }
 
   console.log('[SEED] Seeding completed successfully!');

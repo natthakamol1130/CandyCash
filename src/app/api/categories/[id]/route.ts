@@ -32,17 +32,18 @@ export async function DELETE(
     );
   }
 
-  // POL-04: Prevent onDelete: Cascade data loss on BudgetEnvelope and preserve Transaction references
-  const [txCount, envCount] = await Promise.all([
+  // POL-04 + Sprint 3: Prevent deleting categories referenced by transactions, envelopes, or recurring bills
+  const [txCount, envCount, billCount] = await Promise.all([
     prisma.transaction.count({ where: { categoryId: id } }),
     prisma.budgetEnvelope.count({ where: { categoryId: id } }),
+    prisma.recurringBill.count({ where: { categoryId: id } }),
   ]);
 
-  if (txCount > 0 || envCount > 0) {
+  if (txCount > 0 || envCount > 0 || billCount > 0) {
     return NextResponse.json(
       {
         success: false,
-        error: 'Cannot delete category while it is referenced by transactions or budget envelopes',
+        error: 'Cannot delete category while it is referenced by transactions, budget envelopes, or recurring bills',
         code: 'CATEGORY_IN_USE',
       },
       { status: 409 }
