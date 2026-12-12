@@ -199,8 +199,13 @@ export function AnalyticsAndExportPanel({
     }
   };
 
-  const formatMoney = (val: number) =>
-    `฿${val.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const formatMoney = (val: number) => {
+    const absFormatted = Math.abs(val).toLocaleString(locale, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    return val < 0 ? `-฿${absFormatted}` : `฿${absFormatted}`;
+  };
 
   const renderDeltaBadge = (
     deltaPercent: number | null,
@@ -343,7 +348,7 @@ export function AnalyticsAndExportPanel({
                       : 'text-rose-600 dark:text-rose-400'
                   }`}
                 >
-                  {summary.netCashflow >= 0 ? '+' : ''}
+                  {summary.netCashflow > 0 ? '+' : ''}
                   {formatMoney(summary.netCashflow)}
                 </p>
                 {renderDeltaBadge(

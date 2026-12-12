@@ -25,8 +25,8 @@ CandyCash is a full-stack personal money management and expense logging web appl
 | Sprint 2 | `F-09a` | Savings Goal Jars, Atomic Allocation & Deterministic Target Predictor | Accepted (`v2.0.0-sprint2`) |
 | Sprint 2 | `F-09b` | PIN-Locked Spending Folders (`BR-09`), Batch Archive & Unarchive (`BR-10`) | Accepted (`v2.0.0-sprint2`) |
 | Sprint 3 | `F-12` | Fiscal Month-End Closing Lock (`BR-08`) & Privacy-Safe Admin Unlock (`BR-03`) | Accepted (`v2.1.0-deliverable2-rc`, `PR #69`, `PR #71`) |
-| Sprint 3 | `F-10` | Recurring Bills & Monthly Due Reminder (`AC-25..AC-27`) | In Progress (Schema & `BR-03` Middleware merged in `PR #77`; Feature `#74` in progress) |
-| Sprint 3 | `F-11` | Financial Analytics Dashboard, CSV Export & `NFR-04` Benchmark (`AC-28..AC-30`) | In Progress (Composite Index merged in `PR #77`; Benchmark `#76` in `PR #78`; Feature `#75` in progress) |
+| Sprint 3 | `F-10` | Recurring Bills & Monthly Due Reminder (`AC-25..AC-27`) | Accepted (`v3.0.0`, `PR #77`, `PR #80`) |
+| Sprint 3 | `F-11` | Financial Analytics Dashboard, CSV Export & `NFR-04` Benchmark (`AC-28..AC-30`) | Accepted (`v3.0.0`, `PR #77`, `PR #78`, `PR #81`) |
 
 > **Scope Note (`F-01`):** User self-registration (Sign-up) is intentionally out of scope; accounts are provisioned via seeded `USER` and `ADMIN` credentials with fail-fast environment password injection in production (`POL-01`).
 
@@ -133,6 +133,8 @@ npx vitest run \
   tests/f08-transfer-helpers.test.ts \
   tests/f09-jar-predictor.test.ts \
   tests/f09-pin-batch-helpers.test.ts \
+  tests/f10-recurring-helpers.test.ts \
+  tests/f11-analytics-helpers.test.ts \
   tests/f12-fiscal-helpers.test.ts
 ```
 
@@ -155,7 +157,7 @@ Verify that the composite index `Transaction_createdById_isCancelled_transaction
 DATABASE_URL="postgresql://candycash:candycash_local_dev@localhost:5432/candycash?schema=public" npx tsx scripts/benchmark-nfr04.ts
 ```
 
-GitHub Actions (`.github/workflows/ci-docker.yml`) automatically runs all migrations, seed, full PostgreSQL 16 test suite (including `tests/nfr04-latency.test.ts`), `npx tsc --noEmit`, `npm run build`, and multi-stage Docker build on every pull request and push to `staging` or `main`.
+GitHub Actions (`.github/workflows/ci-docker.yml`) automatically runs all migrations, seed, full PostgreSQL 16 test suite (28 test files / 175 automated tests, including `tests/nfr04-latency.test.ts` measuring both `/api/transactions` and `/api/analytics/summary`), `npx tsc --noEmit`, `npm run build`, and multi-stage Docker build on every pull request and push to `staging` or `main`.
 
 ---
 

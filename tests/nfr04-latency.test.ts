@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../src/lib/prisma';
 import { signSessionToken } from '../src/lib/auth';
 import { GET as listTransactionsRoute } from '../src/app/api/transactions/route';
+import { GET as analyticsSummaryRoute } from '../src/app/api/analytics/summary/route';
 import { computeLatencySummary } from '../src/lib/benchmark-stats';
 
 const BENCH_USER_ID = 'b4444444-4444-4444-4444-444444444444';
@@ -132,7 +133,50 @@ describe('TEST-30 / AC-30 / NFR-04: 1,000-Row Query Latency Benchmark (p95 < 300
       }
 
       const summary = computeLatencySummary(durationsMs);
+      console.log(
+        `[NFR-04] GET /api/transactions (1,000 rows, 30 runs): min=${summary.minMs}ms mean=${summary.meanMs}ms p50=${summary.p50Ms}ms p95=${summary.p95Ms}ms max=${summary.maxMs}ms`
+      );
       expect(returnedCount).toBe(960); // 1,000 rows minus 40 cancelled rows (i % 25 === 0)
+      expect(summary.p95Ms).toBeLessThan(300);
+    }, 30000);
+
+    it('verifies GET /api/analytics/summary p95 < 300ms over 30 warmed runs on the same 1,000-row dataset', async () => {
+      const now = new Date();
+      const monthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+      const targetUrl = `http://localhost:3000/api/analytics/summary?month=${monthKey}`;
+
+      for (let w = 0; w < 3; w++) {
+        const warmRes = await analyticsSummaryRoute(
+          new NextRequest(targetUrl, {
+            headers: { cookie: `candycash_session=${benchToken}` },
+          })
+        );
+        expect(warmRes.status).toBe(200);
+      }
+
+      const durationsMs: number[] = [];
+      let txCountInMonth = 0;
+      for (let i = 0; i < 30; i++) {
+        const t0 = performance.now();
+        const res = await analyticsSummaryRoute(
+          new NextRequest(targetUrl, {
+            headers: { cookie: `candycash_session=${benchToken}` },
+          })
+        );
+        const dt = performance.now() - t0;
+        expect(res.status).toBe(200);
+        if (i === 0) {
+          const json = await res.json();
+          txCountInMonth = json.data.transactionCount;
+        }
+        durationsMs.push(dt);
+      }
+
+      const summary = computeLatencySummary(durationsMs);
+      console.log(
+        `[NFR-04] GET /api/analytics/summary?month=${monthKey} (1,000 rows, 30 runs): min=${summary.minMs}ms mean=${summary.meanMs}ms p50=${summary.p50Ms}ms p95=${summary.p95Ms}ms max=${summary.maxMs}ms`
+      );
+      expect(txCountInMonth).toBeGreaterThan(0);
       expect(summary.p95Ms).toBeLessThan(300);
     }, 30000);
   });
