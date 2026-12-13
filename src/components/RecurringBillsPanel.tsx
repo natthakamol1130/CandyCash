@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   CalendarClock,
@@ -227,6 +228,7 @@ export function RecurringBillsPanel({
   const [payWalletId, setPayWalletId] = useState('');
   const [payDate, setPayDate] = useState(() => getTodayDateInputValue());
   const [payPin, setPayPin] = useState('');
+  const [pinRequiredFromServer, setPinRequiredFromServer] = useState(false);
   const [overBudgetPrompt, setOverBudgetPrompt] = useState<OverBudgetPromptDetails | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<RecurringBillItem | null>(null);
@@ -259,7 +261,9 @@ export function RecurringBillsPanel({
     setAmountInput(String(bill.amount));
     setDueDayInput(String(bill.dueDayOfMonth));
     setRemindInput(String(bill.remindDaysBefore));
-    setWalletIdInput(bill.walletId);
+    const fallbackWalletId =
+      wallets.find((w) => w.id === bill.walletId)?.id || wallets[0]?.id || bill.walletId;
+    setWalletIdInput(fallbackWalletId);
     setCategoryIdInput(bill.categoryId);
     setShowFormModal(true);
   };
@@ -267,6 +271,7 @@ export function RecurringBillsPanel({
   const openPayModal = (bill: RecurringBillItem) => {
     setPanelError('');
     setOverBudgetPrompt(null);
+    setPinRequiredFromServer(false);
     setPayTarget(bill);
     const defaultActiveWallet =
       wallets.find((w) => w.id === bill.walletId)?.id || wallets[0]?.id || bill.walletId;
@@ -379,11 +384,16 @@ export function RecurringBillsPanel({
         return;
       }
 
+      if (res.status === 403 && data.code === 'FOLDER_LOCKED_PIN_REQUIRED') {
+        setPinRequiredFromServer(true);
+      }
+
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to pay recurring bill');
       }
 
       setOverBudgetPrompt(null);
+      setPinRequiredFromServer(false);
       setPayTarget(null);
       setPayPin('');
       await onPaymentSuccess();
@@ -400,6 +410,11 @@ export function RecurringBillsPanel({
   const paidCount = bills.filter((b) => b.dueStatus === 'PAID').length;
 
   const selectedPayWallet = wallets.find((w) => w.id === payWalletId);
+  const isSelectedPayWalletLocked = Boolean(
+    selectedPayWallet?.isLocked ||
+      (payTarget && payWalletId === payTarget.walletId && payTarget.wallet.isLocked) ||
+      pinRequiredFromServer
+  );
 
   const renderStatusBadge = (bill: RecurringBillItem) => {
     switch (bill.dueStatus) {
@@ -605,10 +620,12 @@ export function RecurringBillsPanel({
         </div>
       )}
 
-      {/* Create / Edit Modal */}
-      {showFormModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-pink-100 dark:border-slate-800 space-y-4">
+      {/* Create / Edit Modal (rendered via Portal to escape backdrop-blur stacking context) */}
+      {showFormModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-pink-100 dark:border-slate-800 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 {editingBill ? c.editTitle : c.createTitle}
@@ -746,13 +763,16 @@ export function RecurringBillsPanel({
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Mark Paid & Post Expense Double-Check Modal */}
-      {payTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-pink-200 dark:border-slate-800 space-y-4">
+      {/* Mark Paid & Post Expense Double-Check Modal (rendered via Portal) */}
+      {payTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-pink-200 dark:border-slate-800 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
@@ -810,6 +830,8 @@ export function RecurringBillsPanel({
                   onChange={(e) => {
                     setPayWalletId(e.target.value);
                     setPayPin('');
+                    setPinRequiredFromServer(false);
+                    setPanelError('');
                   }}
                   className="w-full rounded-2xl border border-pink-200 dark:border-slate-700 bg-pink-50/20 dark:bg-slate-800 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:border-pink-400 focus:outline-none"
                 >
@@ -817,7 +839,7 @@ export function RecurringBillsPanel({
                     <option key={w.id} value={w.id}>
                       {formatBilingualLabel(w.name, lang)} (฿
                       {Number(w.balance).toLocaleString(locale, { minimumFractionDigits: 2 })})
-                      {w.isLocked ? ' 🔒' : ''}
+                      {w.isLocked ? (lang === 'th' ? ' [ล็อก PIN]' : ' [PIN Locked]') : ''}
                     </option>
                   ))}
                 </select>
@@ -835,7 +857,7 @@ export function RecurringBillsPanel({
                 />
               </div>
 
-              {selectedPayWallet?.isLocked && (
+              {isSelectedPayWalletLocked && (
                 <div>
                   <label className="block text-xs font-semibold text-amber-700 dark:text-amber-300 mb-1 flex items-center gap-1">
                     <Lock className="w-3.5 h-3.5" />
@@ -861,6 +883,7 @@ export function RecurringBillsPanel({
                 onClick={() => {
                   setPayTarget(null);
                   setOverBudgetPrompt(null);
+                  setPinRequiredFromServer(false);
                 }}
                 className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
@@ -876,8 +899,9 @@ export function RecurringBillsPanel({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
       {/* Shared F-07 Over-Budget Confirmation Modal */}
       {overBudgetPrompt && (
@@ -892,35 +916,43 @@ export function RecurringBillsPanel({
         />
       )}
 
-      {/* Delete Confirmation Modal */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-rose-200 dark:border-rose-900 space-y-4">
-            <h3 className="text-base font-bold text-rose-700 dark:text-rose-300">
-              {c.deleteConfirmTitle}
-            </h3>
-            <p className="text-xs text-slate-600 dark:text-slate-400">{c.deleteConfirmDesc}</p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                {c.cancel}
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleDeleteBill}
-                className="rounded-2xl bg-rose-500 hover:bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50"
-              >
-                {c.deleteConfirmBtn}
-              </button>
+      {/* Delete Confirmation Modal (rendered via Portal) */}
+      {deleteTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm p-4">
+            <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 p-6 shadow-2xl border border-rose-200 dark:border-rose-900 space-y-4">
+              <h3 className="text-base font-bold text-rose-700 dark:text-rose-300">
+                {c.deleteConfirmTitle}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-400">{c.deleteConfirmDesc}</p>
+              {panelError && (
+                <div className="rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+                  {panelError}
+                </div>
+              )}
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="rounded-2xl px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  {c.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleDeleteBill}
+                  className="rounded-2xl bg-rose-500 hover:bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50"
+                >
+                  {c.deleteConfirmBtn}
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

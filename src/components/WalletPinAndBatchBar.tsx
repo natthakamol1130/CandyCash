@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Archive,
   CheckSquare,
@@ -293,10 +294,12 @@ export function WalletPinAndBatchBar({
         )}
       </div>
 
-      {/* PIN Lock / Unlock Modal (BR-09) */}
-      {pinTargetWallet && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-pink-100 dark:border-slate-800 space-y-4">
+      {/* PIN Lock / Unlock Modal (BR-09, rendered via Portal) */}
+      {pinTargetWallet &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-pink-100 dark:border-slate-800 space-y-4">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                 {pinTargetWallet.isLocked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
@@ -369,13 +372,16 @@ export function WalletPinAndBatchBar({
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Double-Check Itemized Batch Archive Modal (BR-10) */}
-      {showBatchModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-amber-200 dark:border-amber-900 space-y-4">
+      {/* Double-Check Itemized Batch Archive Modal (BR-10, rendered via Portal) */}
+      {showBatchModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-amber-200 dark:border-amber-900 space-y-4">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
               {t.batchArchiveModalTitle}
             </h3>
@@ -425,13 +431,16 @@ export function WalletPinAndBatchBar({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Double-Check Reversible Unarchive Modal (BR-10) */}
-      {unarchiveTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-teal-200 dark:border-teal-900 space-y-4">
+      {/* Double-Check Reversible Unarchive Modal (BR-10, rendered via Portal) */}
+      {unarchiveTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/45 dark:bg-slate-950/75 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-teal-200 dark:border-teal-900 space-y-4">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
               {t.unarchiveModalTitle}
             </h3>
@@ -470,8 +479,9 @@ export function WalletPinAndBatchBar({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </div>
   );
 }
