@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -294,7 +295,9 @@ export function BudgetEnvelopesPanel({
                     ฿{Math.abs(env.remainingAmount).toLocaleString(locale, { minimumFractionDigits: 2 })}
                   </span>
                   <span className="text-slate-400 dark:text-slate-500">
-                    Alert ≥ {env.alertThresholdPercent}%
+                    {lang === 'th'
+                      ? `เตือนเมื่อถึง ≥ ${env.alertThresholdPercent}%`
+                      : `Alert ≥ ${env.alertThresholdPercent}%`}
                   </span>
                 </div>
               </div>
@@ -303,10 +306,12 @@ export function BudgetEnvelopesPanel({
         </div>
       )}
 
-      {/* Create / Edit Envelope Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-pink-100 dark:border-slate-800 space-y-4">
+      {/* Create / Edit Envelope Modal (rendered via Portal) */}
+      {showModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-pink-100 dark:border-slate-800 space-y-4">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
               {editingEnvelope ? t.editEnvelopeTitle : t.createEnvelopeTitle}
             </h3>
@@ -390,8 +395,9 @@ export function BudgetEnvelopesPanel({
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </section>
   );
 }
@@ -418,9 +424,9 @@ export function OverBudgetConfirmModal({
   const t = translations[lang];
   const locale = lang === 'th' ? 'th-TH' : 'en-US';
 
-  return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm p-4">
-      <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-rose-200 dark:border-rose-900 space-y-4">
+  const modalContent = (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/50 dark:bg-slate-950/75 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 p-6 shadow-2xl border border-rose-200 dark:border-rose-900 space-y-4">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
             <AlertTriangle className="w-5 h-5" />
@@ -496,4 +502,6 @@ export function OverBudgetConfirmModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

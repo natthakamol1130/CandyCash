@@ -1224,6 +1224,9 @@ export default function DashboardPage() {
                 <p className="text-3xl sm:text-4xl font-bold mt-1 tracking-tight">
                   ฿{totalBalance.toLocaleString(lang === 'th' ? 'th-TH' : 'en-US', { minimumFractionDigits: 2 })}
                 </p>
+                <p className="text-[11px] text-white/90 mt-1 font-normal">
+                  {t.totalNetBalanceHint}
+                </p>
               </div>
               <div className="relative z-10 flex items-center gap-2.5">
                 <button

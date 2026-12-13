@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CalendarCheck,
   CheckCircle2,
@@ -406,10 +407,12 @@ export function UserFiscalPeriodPanel({
         </div>
       )}
 
-      {/* Double-Check Modal: Close Fiscal Period */}
-      {showCloseModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-800 p-6 shadow-xl space-y-4">
+      {/* Double-Check Modal: Close Fiscal Period (rendered via Portal) */}
+      {showCloseModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-800 p-6 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center border border-rose-200/70 dark:border-rose-800 shrink-0">
@@ -455,16 +458,19 @@ export function UserFiscalPeriodPanel({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Modal: Request Admin Unlock */}
-      {unlockTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <form
-            onSubmit={handleSubmitUnlockRequest}
-            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-800 p-6 shadow-xl space-y-4"
-          >
+      {/* Modal: Request Admin Unlock (rendered via Portal) */}
+      {unlockTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+            <form
+              onSubmit={handleSubmitUnlockRequest}
+              className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-pink-100 dark:border-slate-800 p-6 shadow-xl space-y-4"
+            >
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100">
                 {c.unlockModalTitle} — {unlockTarget.periodKey}
@@ -513,8 +519,9 @@ export function UserFiscalPeriodPanel({
               </button>
             </div>
           </form>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </section>
   );
 }
@@ -677,10 +684,12 @@ export function AdminUnlockRequestsCard({
         </div>
       )}
 
-      {/* Double-Check Modal: Admin Unlock Approval */}
-      {confirmTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-slate-800 p-6 shadow-xl space-y-4">
+      {/* Double-Check Modal: Admin Unlock Approval (rendered via Portal) */}
+      {confirmTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-slate-800 p-6 shadow-xl space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-2xl bg-teal-50 dark:bg-teal-950/50 text-teal-600 dark:text-teal-400 flex items-center justify-center border border-teal-200/70 dark:border-teal-800 shrink-0">
@@ -730,8 +739,9 @@ export function AdminUnlockRequestsCard({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </section>
   );
 }

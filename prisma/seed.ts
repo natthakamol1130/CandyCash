@@ -100,6 +100,55 @@ async function main() {
     });
   }
 
+  // 2b. Safe idempotent cleanup of legacy unreferenced duplicate system categories (e.g. UAT-09)
+  const coreCategoryIdSet = new Set(systemCategories.map((c) => c.id));
+  const allSystemCategories = await prisma.category.findMany({
+    where: { isSystem: true },
+    include: {
+      _count: {
+        select: {
+          transactions: true,
+          budgetEnvelopes: true,
+          recurringBills: true,
+        },
+      },
+    },
+    orderBy: { id: 'asc' },
+  });
+  const seenKeysByType = new Map<string, Set<string>>();
+  const extractKeys = (raw: string): string[] => {
+    const norm = raw.trim().replace(/\s+/g, ' ').toLowerCase();
+    const out = [norm];
+    const m = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(norm);
+    if (m) {
+      if (m[1].trim()) out.push(m[1].trim());
+      if (m[2].trim()) out.push(m[2].trim());
+    }
+    return out;
+  };
+  // Register core system categories first so they always win
+  const sortedSystemCats = [
+    ...allSystemCategories.filter((c) => coreCategoryIdSet.has(c.id)),
+    ...allSystemCategories.filter((c) => !coreCategoryIdSet.has(c.id)),
+  ];
+  for (const cat of sortedSystemCats) {
+    if (!seenKeysByType.has(cat.type)) {
+      seenKeysByType.set(cat.type, new Set<string>());
+    }
+    const seen = seenKeysByType.get(cat.type)!;
+    const keys = extractKeys(cat.name);
+    const isDup = keys.some((k) => seen.has(k));
+    const isUnreferenced =
+      cat._count.transactions === 0 &&
+      cat._count.budgetEnvelopes === 0 &&
+      cat._count.recurringBills === 0;
+    if (isDup && !coreCategoryIdSet.has(cat.id) && isUnreferenced) {
+      await prisma.category.delete({ where: { id: cat.id } });
+    } else {
+      for (const k of keys) seen.add(k);
+    }
+  }
+
   // 3. Always upsert Standard Budget Template (idempotent)
   await prisma.budgetTemplate.upsert({
     where: { id: IDS.tpl503020 },
@@ -112,6 +161,39 @@ async function main() {
       isSystem: true,
     },
   });
+
+  // 3b. Safe idempotent reconciliation for legacy templates whose title states N/W/S ratio
+  // (e.g. "40/40/20") but rulesJson still holds the pre-Sprint-2 default 50/30/20.
+  const allTemplates = await prisma.budgetTemplate.findMany();
+  for (const tpl of allTemplates) {
+    if (tpl.id === IDS.tpl503020) continue;
+    const ratioMatch = /(\d{1,2})\/(\d{1,2})\/(\d{1,2})/.exec(tpl.name);
+    if (!ratioMatch) continue;
+    const n = Number(ratioMatch[1]);
+    const w = Number(ratioMatch[2]);
+    const s = Number(ratioMatch[3]);
+    if (n + w + s !== 100) continue;
+    try {
+      const parsed = JSON.parse(tpl.rulesJson);
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        parsed.needs === 50 &&
+        parsed.wants === 30 &&
+        parsed.savings === 20 &&
+        (n !== 50 || w !== 30 || s !== 20)
+      ) {
+        await prisma.budgetTemplate.update({
+          where: { id: tpl.id },
+          data: {
+            rulesJson: JSON.stringify({ ...parsed, needs: n, wants: w, savings: s }),
+          },
+        });
+      }
+    } catch {
+      // ignore non-JSON rules
+    }
+  }
 
   console.log('[SEED] Upserted admin account, 6 system categories, and default budget template');
 

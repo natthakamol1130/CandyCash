@@ -239,6 +239,34 @@ describe('Lab 6 UAT Regression Suite (Issues #40 - #46)', () => {
       const res3 = await createCategoryRoute(req3);
       expect(res3.status).toBe(201);
       expect(mockCategories).toHaveLength(2);
+
+      // UAT-09 regression: bilingual duplicate ("อาหาร & เครื่องดื่ม" or "Food" vs "อาหาร & เครื่องดื่ม (Food)") -> 409
+      mockCategories.push({
+        id: 'c2222222-2222-2222-2222-222222222222',
+        name: 'อาหาร & เครื่องดื่ม (Food)',
+        type: 'EXPENSE',
+        icon: 'utensils',
+        isSystem: true,
+        createdById: null,
+      });
+
+      const req4 = new NextRequest('http://localhost:3000/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'อาหาร & เครื่องดื่ม', type: 'EXPENSE', icon: 'tag' }),
+      });
+      const res4 = await createCategoryRoute(req4);
+      const json4 = await res4.json();
+      expect(res4.status).toBe(409);
+      expect(json4.code).toBe('CATEGORY_ALREADY_EXISTS');
+
+      const req5 = new NextRequest('http://localhost:3000/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'food', type: 'EXPENSE', icon: 'tag' }),
+      });
+      const res5 = await createCategoryRoute(req5);
+      expect(res5.status).toBe(409);
     });
   });
 

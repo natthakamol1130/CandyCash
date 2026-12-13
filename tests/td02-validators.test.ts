@@ -9,6 +9,8 @@ import {
   sanitizeTrimmedText,
   isConfirmedFlag,
   parseTransactionType,
+  extractCategoryMatchKeys,
+  isDuplicateCategoryName,
 } from '../src/lib/input-validators';
 
 describe('TD-02: Shared Input Validation Helpers across Sprint 1-3 Routes', () => {
@@ -61,5 +63,17 @@ describe('TD-02: Shared Input Validation Helpers across Sprint 1-3 Routes', () =
     expect(parseTransactionType('TRANSFER_OUT')).toBe('TRANSFER_OUT');
     expect(parseTransactionType('UNKNOWN')).toBeUndefined();
     expect(parseTransactionType(null)).toBeUndefined();
+  });
+
+  it('detects duplicate bilingual and whitespace-variant category names (UAT-09)', () => {
+    const keys = extractCategoryMatchKeys('อาหาร & เครื่องดื่ม (Food)');
+    expect(keys.has('อาหาร & เครื่องดื่ม (food)')).toBe(true);
+    expect(keys.has('อาหาร & เครื่องดื่ม')).toBe(true);
+    expect(keys.has('food')).toBe(true);
+
+    expect(isDuplicateCategoryName('อาหาร & เครื่องดื่ม (Food)', 'อาหาร & เครื่องดื่ม')).toBe(true);
+    expect(isDuplicateCategoryName('อาหาร & เครื่องดื่ม (Food)', '  FOOD  ')).toBe(true);
+    expect(isDuplicateCategoryName('อาหาร & เครื่องดื่ม (Food)', 'อาหาร  &  เครื่องดื่ม')).toBe(true);
+    expect(isDuplicateCategoryName('อาหาร & เครื่องดื่ม (Food)', 'ค่าสัตว์เลี้ยง (Pets)')).toBe(false);
   });
 });
