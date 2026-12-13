@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   PiggyBank,
   Plus,
@@ -534,10 +535,12 @@ export function SavingsJarsPanel({
         </div>
       )}
 
-      {/* Create / Edit Jar Modal */}
-      {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl border border-violet-100 dark:border-slate-800 space-y-4">
+      {/* Create / Edit Jar Modal (rendered via Portal) */}
+      {formOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl border border-violet-100 dark:border-slate-800 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
                 {editingJar ? c.editTitle : c.createTitle}
@@ -613,13 +616,16 @@ export function SavingsJarsPanel({
               </div>
             </form>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Allocate Funds Modal */}
-      {allocJar && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl border border-violet-100 dark:border-slate-800 space-y-4">
+      {/* Allocate Funds Modal (rendered via Portal) */}
+      {allocJar &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl border border-violet-100 dark:border-slate-800 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
@@ -759,13 +765,16 @@ export function SavingsJarsPanel({
               </form>
             )}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
 
-      {/* Delete Jar Double-Check Modal (for jars with currentAmount > 0) */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl border border-rose-100 dark:border-slate-800 space-y-4">
+      {/* Delete Jar Double-Check Modal (rendered via Portal) */}
+      {deleteTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 dark:bg-slate-950/70 backdrop-blur-sm p-4">
+            <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl p-7 shadow-2xl border border-rose-100 dark:border-slate-800 space-y-4">
             <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
               {c.deleteTitle}
             </h3>
@@ -797,8 +806,9 @@ export function SavingsJarsPanel({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </section>
   );
 }

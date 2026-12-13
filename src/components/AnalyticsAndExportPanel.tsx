@@ -74,6 +74,11 @@ const copy = {
     allWallets: 'All Owned Wallets',
     typeFilter: 'Type',
     allTypes: 'All Types',
+    typeExpense: 'Expense',
+    typeIncome: 'Income',
+    typeTransferOut: 'Transfer Out',
+    typeTransferIn: 'Transfer In',
+    typeSavings: 'Savings Allocation',
     exportButton: 'Export CSV',
     exporting: 'Exporting...',
     exportSuccess: 'CSV exported successfully!',
@@ -108,6 +113,11 @@ const copy = {
     allWallets: 'ทุกโฟลเดอร์ของฉัน',
     typeFilter: 'ประเภท',
     allTypes: 'ทุกประเภท',
+    typeExpense: 'รายจ่าย',
+    typeIncome: 'รายรับ',
+    typeTransferOut: 'โอนออก',
+    typeTransferIn: 'โอนเข้า',
+    typeSavings: 'จัดสรรเงินออม',
     exportButton: 'ดาวน์โหลด CSV',
     exporting: 'กำลังส่งออก...',
     exportSuccess: 'ดาวน์โหลดไฟล์ CSV เรียบร้อยแล้ว!',
@@ -537,11 +547,11 @@ export function AnalyticsAndExportPanel({
               className="w-full rounded-xl border border-pink-200/80 dark:border-slate-700 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 focus:border-teal-400 focus:outline-none"
             >
               <option value="ALL">{c.allTypes}</option>
-              <option value="EXPENSE">EXPENSE</option>
-              <option value="INCOME">INCOME</option>
-              <option value="TRANSFER_OUT">TRANSFER_OUT</option>
-              <option value="TRANSFER_IN">TRANSFER_IN</option>
-              <option value="SAVINGS_ALLOCATION">SAVINGS_ALLOCATION</option>
+              <option value="EXPENSE">{c.typeExpense}</option>
+              <option value="INCOME">{c.typeIncome}</option>
+              <option value="TRANSFER_OUT">{c.typeTransferOut}</option>
+              <option value="TRANSFER_IN">{c.typeTransferIn}</option>
+              <option value="SAVINGS_ALLOCATION">{c.typeSavings}</option>
             </select>
           </div>
 

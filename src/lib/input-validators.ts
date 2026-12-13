@@ -120,3 +120,36 @@ export function parseTransactionType(raw: unknown): CanonicalTransactionType | u
     ? (raw as CanonicalTransactionType)
     : undefined;
 }
+
+/**
+ * Extracts normalized case-insensitive match keys from a category name, including both
+ * full bilingual text ("อาหาร & เครื่องดื่ม (Food)") and its Thai/English components
+ * ("อาหาร & เครื่องดื่ม", "food") so duplicate categories cannot bypass 409 checks.
+ */
+export function extractCategoryMatchKeys(rawName: string): Set<string> {
+  const normalized = rawName.trim().replace(/\s+/g, ' ').toLowerCase();
+  const keys = new Set<string>();
+  if (!normalized) return keys;
+  keys.add(normalized);
+
+  const parenMatch = /^(.+?)\s*\(([^()]+)\)\s*$/.exec(normalized);
+  if (parenMatch) {
+    const primary = parenMatch[1].trim();
+    const secondary = parenMatch[2].trim();
+    if (primary) keys.add(primary);
+    if (secondary) keys.add(secondary);
+  }
+  return keys;
+}
+
+/**
+ * Returns true when candidateName conflicts with existingName (exact or bilingual base-name match).
+ */
+export function isDuplicateCategoryName(existingName: string, candidateName: string): boolean {
+  const existingKeys = extractCategoryMatchKeys(existingName);
+  const candidateKeys = extractCategoryMatchKeys(candidateName);
+  for (const key of candidateKeys) {
+    if (existingKeys.has(key)) return true;
+  }
+  return false;
+}

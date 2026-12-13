@@ -56,6 +56,7 @@ export const translations = {
 
     // Dashboard
     totalNetBalance: 'Total Net Balance',
+    totalNetBalanceHint: 'Active spending folders only (excludes Savings Jars)',
     recordTransaction: 'Record Entry',
     createFolder: 'New Folder',
     dailySafeToSpend: 'Daily Safe-to-Spend',
@@ -260,6 +261,7 @@ export const translations = {
 
     // Dashboard
     totalNetBalance: 'ยอดเงินคงเหลือรวมสุทธิ',
+    totalNetBalanceHint: 'ยอดรวมเฉพาะโฟลเดอร์หลักที่ใช้งานอยู่ (ไม่รวมยอดในกระปุกออมเงิน)',
     recordTransaction: 'จดรายรับ-รายจ่าย',
     createFolder: 'สร้างโฟลเดอร์ใหม่',
     dailySafeToSpend: 'งบที่ใช้ได้วันนี้',
@@ -401,7 +403,7 @@ export const translations = {
     batchArchiveModalDesc: 'ตรวจสอบรายชื่อโฟลเดอร์และยอดเงินรวมด้านล่างก่อนยืนยัน โฟลเดอร์ที่เก็บเข้ากรุสามารถกู้คืนได้เสมอ',
     batchArchiveTotalLabel: 'ยอดเงินคงเหลือรวมที่เก็บเข้ากรุ:',
     confirmBatchArchiveButton: 'ยืนยันเก็บเข้ากรุทั้งหมด',
-    archivedFoldersTitle: 'โฟลเดอร์ในกรุ (Archived)',
+    archivedFoldersTitle: 'โฟลเดอร์ที่เก็บเข้ากรุ',
     archivedFoldersEmpty: 'ยังไม่มีโฟลเดอร์ที่ถูกเก็บเข้ากรุ',
     restoreFolderButton: 'กู้คืนโฟลเดอร์',
     unarchiveModalTitle: 'ยืนยันการกู้คืนโฟลเดอร์ (BR-10)',

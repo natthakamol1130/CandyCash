@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdminSession, requireAnySession } from '@/lib/request-auth';
 import { prisma } from '@/lib/prisma';
+import { isDuplicateCategoryName } from '@/lib/input-validators';
 
 export async function GET(req: NextRequest) {
   const auth = await requireAnySession(req);
@@ -47,18 +48,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const existing = await prisma.category.findFirst({
-      where: {
-        name: { equals: name, mode: 'insensitive' },
-        type,
-      },
+    const normalizedName = name.replace(/\s+/g, ' ');
+    const sameTypeCategories = await prisma.category.findMany({
+      where: { type },
+      select: { id: true, name: true, type: true },
     });
+
+    const existing = sameTypeCategories.find(
+      (cat) => cat.type === type && isDuplicateCategoryName(cat.name, normalizedName)
+    );
 
     if (existing) {
       return NextResponse.json(
         {
           success: false,
-          error: `Category "${name}" (${type}) already exists`,
+          error: `Category "${normalizedName}" (${type}) already exists (conflicts with "${existing.name}")`,
           code: 'CATEGORY_ALREADY_EXISTS',
         },
         { status: 409 }
@@ -67,7 +71,7 @@ export async function POST(req: NextRequest) {
 
     const category = await prisma.category.create({
       data: {
-        name,
+        name: normalizedName,
         type,
         icon,
         isSystem: true,
