@@ -23,6 +23,7 @@ model User {
   savingsJars         SavingsJar[]
   customCategories    Category[]
   fiscalPeriods       FiscalPeriod[]
+  recurringBills      RecurringBill[]
 }
 
 model Wallet {
@@ -39,9 +40,10 @@ model Wallet {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  owner             User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner             User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   transactions      Transaction[]
-  incomingTransfers Transaction[] @relation("TransferTargetWallet")
+  incomingTransfers Transaction[]   @relation("TransferTargetWallet")
+  recurringBills    RecurringBill[]
 }
 
 model Category {
@@ -53,9 +55,10 @@ model Category {
   createdById String?
   createdAt   DateTime      @default(now())
 
-  createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  transactions Transaction[]
+  createdBy       User?            @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  transactions    Transaction[]
   budgetEnvelopes BudgetEnvelope[]
+  recurringBills  RecurringBill[]
 }
 
 model Transaction {
@@ -82,6 +85,7 @@ model Transaction {
   createdBy    User        @relation(fields: [createdById], references: [id], onDelete: Cascade)
 
   @@index([transferGroupId])
+  @@index([createdById, isCancelled, transactionDate])
 }
 
 model BudgetTemplate {
@@ -140,4 +144,25 @@ model FiscalPeriod {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, year, month])
+}
+
+model RecurringBill {
+  id               String   @id @default(uuid())
+  userId           String
+  walletId         String
+  categoryId       String
+  title            String
+  amount           Float
+  dueDayOfMonth    Int      // 1..31 (clamped to last day on shorter months)
+  remindDaysBefore Int      @default(3)
+  isActive         Boolean  @default(true)
+  lastPaidPeriod   String?  // "YYYY-MM"
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wallet   Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, isActive])
 }

@@ -10,6 +10,8 @@ const PERSONAL_USER_API_PREFIXES = [
   '/api/transfers',
   '/api/savings-jars',
   '/api/fiscal-periods',
+  '/api/recurring-bills',
+  '/api/analytics',
 ];
 
 function matchesRoutePrefix(pathname: string, prefix: string): boolean {
